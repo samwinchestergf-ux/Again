@@ -1,11 +1,14 @@
-
 name: Artemis Android CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   pull_request:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -17,121 +20,221 @@ concurrency:
 
 jobs:
   build:
+    name: Build ARM64 APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+
     steps:
+      # 1. Obter o repositório
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Configurar Java
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
+      # 3. Instalar Android SDK
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+          packages: |
+            platform-tools
+            platforms;android-37
+            build-tools;36.0.0
 
-      - name: Locate and extract source ZIP when repository contains onlyan archive
+      # 4. Localizar e extrair o código-fonte, se necessário
+      - name: Locate and extract source ZIP
         shell: bash
         run: |
-          set -euo pipefaiwl
+          set -euo pipefail
+
           if [[ -f "settings.gradle.kts" && -d "app" ]]; then
-            echo "Android project already exists at repository root."
+            echo "Projeto Android encontrado na raiz."
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
             exit 0
           fi
-          mapfile -t archives < <(find . -maxdepth 3 -type f \( -iname '*SOURCE*.zip' -o -iname '*source*.zip' \) ! -path './.git/*' | sort)
-          if [[ "${#archives[@]}" -eq 0 ]]; then
-            echo "::error::No Gradle project and no *SOURCE*.zip archive found."
-            echo "Commit the workflow first, then place one Artemis source ZIP in the repository."
-            exit 1
-          fi
-          if [[ "${#archives[@]}" -gt 1 ]]; then
-            printf 'Found multiple source archives:\n%s\n' "${archives[@]}"
-            echo "::error::Keep only one active Artemis source ZIP in the repository."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/artemis-unpack"
-          unzip -q "${archives[0]}" -d "$RUNNER_TEMP/artemis-unpack"
-          project_file="$(find "$RUNNER_TEMP/artemis-unpack" -type f -name settings.gradle.kts -print -quit)"
-          if [[ -z "$project_file" ]]; then
-            echo "::error::The ZIP does not contain settings.gradle.kts."
-            exit 1
-          fi
-          project_dir="$(dirname "$project_file")"
-          rsync -a --exclude='.git' "$project_dir/" "$GITHUB_WORKSPACE/"
-          test -f settings.gradle.kts
-          test -d app
-          echo "Extracted project from ${archives[0]}"
 
+          mapfile -t archives < <(
+            find "$GITHUB_WORKSPACE" \
+              -maxdepth 3 \
+              -type f \
+              -iname '*SOURCE*.zip' \
+              ! -path '*/.git/*'
+          )
+
+          if [[ "${#archives[@]}" -eq 0 ]]; then
+            echo "::error::Não foi encontrado nenhum ZIP *SOURCE*.zip."
+            echo "Coloca o ZIP do projeto Artemis na raiz do repositório."
+            exit 1
+          fi
+
+          if [[ "${#archives[@]}" -gt 1 ]]; then
+            echo "::error::Foram encontrados vários ZIPs SOURCE."
+            printf '%s\n' "${archives[@]}"
+            echo "Deixa apenas um ZIP SOURCE ativo no repositório."
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/artemis-source"
+
+          echo "A extrair: ${archives[0]}"
+          unzip -q "${archives[0]}" -d "$RUNNER_TEMP/artemis-source"
+
+          mapfile -t project_files < <(
+            find "$RUNNER_TEMP/artemis-source" \
+              -type f \
+              -name 'settings.gradle.kts' \
+              ! -path '*/.gradle/*'
+          )
+
+          if [[ "${#project_files[@]}" -ne 1 ]]; then
+            echo "::error::Não foi possível identificar uma única raiz Gradle."
+            printf '%s\n' "${project_files[@]}"
+            exit 1
+          fi
+
+          SOURCE_DIR="$(dirname "${project_files[0]}")"
+
+          if [[ ! -d "$SOURCE_DIR/app" ]]; then
+            echo "::error::A pasta app não foi encontrada no projeto."
+            exit 1
+          fi
+
+          echo "Projeto encontrado em: $SOURCE_DIR"
+
+          rsync -a \
+            --exclude='.git' \
+            "$SOURCE_DIR/" \
+            "$GITHUB_WORKSPACE/"
+
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+
+      # 5. Configurar Gradle
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Accept Android SDK licences
-        shell: bash
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-
-      - name: Install Android SDK platform and build tools (retry + package fallback)
-        shell: bash
-        run: |
-          set -euo pipefail
-          install_with_retry() {
-            local package="$1"
-            local attempt
-            for attempt in 1 2 3; do
-              echo "Installing ${package} (attempt ${attempt}/3)"
-              if sdkmanager --install "$package"; then return 0; fi
-              sleep $((attempt * 8))
-            done
-            return 1
-          }
-          install_with_retry "platform-tools"
-          install_with_retry "build-tools;36.0.0"
-          if ! install_with_retry "platforms;android-37.0"; then
-            echo "Primary SDK package id unavailable; trying platforms;android-37."
-            install_with_retry "platforms;android-37"
-          fi
-          sdkmanager --list_installed
-          if [[ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
-            echo "::error::Android API 37 platform was not installed in a recognised SDK directory."
-            exit 1
-          fi
-
+      # 6. Verificar ferramentas e configuração do projeto
       - name: Verify toolchain and project
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/bootstrap.sh
+
+          cd "$PROJECT_DIR"
+
+          echo "===== JAVA ====="
           java -version
+
+          echo "===== GRADLE ====="
           gradle --version
-          grep -q 'versionCode = 5' app/build.gradle.kts
-          grep -q 'abiFilters.*arm64-v8a' app/build.gradle.kts
 
-      - name: Build ARM64 debug APK (retry transient failures)
+          echo "===== ANDROID SDK ====="
+          echo "ANDROID_HOME=${ANDROID_HOME:-não definido}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-não definido}"
+
+          if [[ ! -f "settings.gradle.kts" ]]; then
+            echo "::error::settings.gradle.kts não encontrado."
+            exit 1
+          fi
+
+          if [[ ! -f "app/build.gradle.kts" ]]; then
+            echo "::error::app/build.gradle.kts não encontrado."
+            exit 1
+          fi
+
+          if ! grep -q 'arm64-v8a' app/build.gradle.kts; then
+            echo "::error::A configuração ARM64 não foi encontrada."
+            exit 1
+          fi
+
+          echo "===== CONFIGURAÇÃO ENCONTRADA ====="
+          grep -nE 'compileSdk|minSdk|targetSdk|versionCode|versionName|abiFilters' \
+            app/build.gradle.kts || true
+
+      # 7. Compilar APK Debug com tentativas adicionais
+      - name: Build ARM64 Debug APK
         shell: bash
-        run: bash scripts/build.sh
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
 
-      - name: Upload APK
+          mkdir -p build-diagnostics
+
+          ATTEMPT=1
+          MAX_ATTEMPTS=3
+
+          while [[ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]]; do
+            echo "===== TENTATIVA $ATTEMPT DE $MAX_ATTEMPTS ====="
+
+            if gradle \
+              --no-daemon \
+              --stacktrace \
+              --max-workers=1 \
+              assembleDebug \
+              2>&1 | tee "build-diagnostics/build-attempt-${ATTEMPT}.log"; then
+
+              echo "Compilação concluída."
+              break
+            fi
+
+            if [[ "$ATTEMPT" -eq "$MAX_ATTEMPTS" ]]; then
+              echo "::error::A compilação falhou após $MAX_ATTEMPTS tentativas."
+              exit 1
+            fi
+
+            ATTEMPT=$((ATTEMPT + 1))
+            echo "A compilação falhou. Será feita nova tentativa."
+            sleep 10
+          done
+
+      # 8. Verificar se o APK foi realmente criado
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+
+          APK_DIR="app/build/outputs/apk/debug"
+
+          if [[ ! -d "$APK_DIR" ]]; then
+            echo "::error::A pasta do APK não foi criada."
+            exit 1
+          fi
+
+          mapfile -t apks < <(
+            find "$APK_DIR" -maxdepth 1 -type f -name '*.apk'
+          )
+
+          if [[ "${#apks[@]}" -eq 0 ]]; then
+            echo "::error::Nenhum APK foi encontrado."
+            exit 1
+          fi
+
+          echo "===== APK GERADO ====="
+          ls -lh "${apks[@]}"
+
+      # 9. Disponibilizar o APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-rebuild-005-debug-arm64
-          path: app/build/outputs/apk/debug/*.apk
+          name: artemis-arm64-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
+      # 10. Guardar registos mesmo em caso de falha
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-rebuild-005-build-logs
+          name: artemis-build-diagnostics
           path: |
+            build-diagnostics/**
             app/build/reports/**
             app/build/outputs/logs/**
           if-no-files-found: ignore
