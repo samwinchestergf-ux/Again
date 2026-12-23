@@ -1,3 +1,4 @@
+
 name: Artemis Android CI
 
 on:
@@ -24,35 +25,94 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
-      # 1. Obter o repositório
+      # 1. Obter o repositorio
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Configurar Java
+      # 2. Configurar JDK 21
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      # 3. Instalar Android SDK
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-37
-            build-tools;36.0.0
+      # 3. Verificar Android SDK pre-instalado
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -e
 
-      # 4. Localizar e extrair o código-fonte, se necessário
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+
+          if [ ! -d "$ANDROID_HOME" ]; then
+            echo "::error::Android SDK nao encontrado."
+            exit 1
+          fi
+
+          find "$ANDROID_HOME/cmdline-tools" \
+            -name sdkmanager -type f
+
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
+            -name sdkmanager -type f | sort -V | tail -n 1)"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager nao encontrado."
+            exit 1
+          fi
+
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "SDK manager encontrado: $SDKMANAGER"
+
+      # 4. Aceitar licencas e instalar pacotes
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -e
+
+          echo "A aceitar licencas Android..."
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "::error::Falha ao aceitar licencas Android."
+            exit 1
+          fi
+
+          echo "A instalar pacotes Android..."
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;36.0.0"
+
+      # 5. Confirmar instalacao do SDK
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -e
+
+          test -d "$ANDROID_HOME/platform-tools"
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          test -d "$ANDROID_HOME/build-tools/36.0.0"
+
+          echo "Android SDK instalado corretamente."
+
+      # 6. Localizar e extrair o ZIP
       - name: Locate and extract source ZIP
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ -f "settings.gradle.kts" && -d "app" ]]; then
-            echo "Projeto Android encontrado na raiz."
+          if [ -f "settings.gradle.kts" ] && [ -d "app" ]; then
             echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
             exit 0
           fi
@@ -65,45 +125,39 @@ jobs:
               ! -path '*/.git/*'
           )
 
-          if [[ "${#archives[@]}" -eq 0 ]]; then
-            echo "::error::Não foi encontrado nenhum ZIP *SOURCE*.zip."
-            echo "Coloca o ZIP do projeto Artemis na raiz do repositório."
+          if [ "${#archives[@]}" -eq 0 ]; then
+            echo "::error::Nenhum ZIP SOURCE encontrado."
             exit 1
           fi
 
-          if [[ "${#archives[@]}" -gt 1 ]]; then
-            echo "::error::Foram encontrados vários ZIPs SOURCE."
+          if [ "${#archives[@]}" -gt 1 ]; then
+            echo "::error::Existe mais de um ZIP SOURCE."
             printf '%s\n' "${archives[@]}"
-            echo "Deixa apenas um ZIP SOURCE ativo no repositório."
             exit 1
           fi
 
           mkdir -p "$RUNNER_TEMP/artemis-source"
 
-          echo "A extrair: ${archives[0]}"
-          unzip -q "${archives[0]}" -d "$RUNNER_TEMP/artemis-source"
+          unzip -q "${archives[0]}" \
+            -d "$RUNNER_TEMP/artemis-source"
 
-          mapfile -t project_files < <(
+          mapfile -t projects < <(
             find "$RUNNER_TEMP/artemis-source" \
               -type f \
-              -name 'settings.gradle.kts' \
-              ! -path '*/.gradle/*'
+              -name settings.gradle.kts
           )
 
-          if [[ "${#project_files[@]}" -ne 1 ]]; then
-            echo "::error::Não foi possível identificar uma única raiz Gradle."
-            printf '%s\n' "${project_files[@]}"
+          if [ "${#projects[@]}" -ne 1 ]; then
+            echo "::error::Raiz Gradle nao identificada."
             exit 1
           fi
 
-          SOURCE_DIR="$(dirname "${project_files[0]}")"
+          SOURCE_DIR="$(dirname "${projects[0]}")"
 
-          if [[ ! -d "$SOURCE_DIR/app" ]]; then
-            echo "::error::A pasta app não foi encontrada no projeto."
+          if [ ! -d "$SOURCE_DIR/app" ]; then
+            echo "::error::Pasta app nao encontrada."
             exit 1
           fi
-
-          echo "Projeto encontrado em: $SOURCE_DIR"
 
           rsync -a \
             --exclude='.git' \
@@ -112,13 +166,13 @@ jobs:
 
           echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
 
-      # 5. Configurar Gradle
+      # 7. Configurar Gradle
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
 
-      # 6. Verificar ferramentas e configuração do projeto
+      # 8. Verificar configuracao
       - name: Verify toolchain and project
         shell: bash
         run: |
@@ -126,108 +180,92 @@ jobs:
 
           cd "$PROJECT_DIR"
 
-          echo "===== JAVA ====="
           java -version
-
-          echo "===== GRADLE ====="
           gradle --version
 
-          echo "===== ANDROID SDK ====="
-          echo "ANDROID_HOME=${ANDROID_HOME:-não definido}"
-          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-não definido}"
-
-          if [[ ! -f "settings.gradle.kts" ]]; then
-            echo "::error::settings.gradle.kts não encontrado."
-            exit 1
-          fi
-
-          if [[ ! -f "app/build.gradle.kts" ]]; then
-            echo "::error::app/build.gradle.kts não encontrado."
-            exit 1
-          fi
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
 
           if ! grep -q 'arm64-v8a' app/build.gradle.kts; then
-            echo "::error::A configuração ARM64 não foi encontrada."
+            echo "::error::ABI ARM64 nao encontrada."
             exit 1
           fi
 
-          echo "===== CONFIGURAÇÃO ENCONTRADA ====="
-          grep -nE 'compileSdk|minSdk|targetSdk|versionCode|versionName|abiFilters' \
+          echo "Projeto e configuracao ARM64 encontrados."
+
+          grep -nE \
+            'compileSdk|minSdk|targetSdk|versionCode|versionName|abiFilters' \
             app/build.gradle.kts || true
 
-      # 7. Compilar APK Debug com tentativas adicionais
+      # 9. Compilar APK
       - name: Build ARM64 Debug APK
         shell: bash
         run: |
           set -euo pipefail
-          cd "$PROJECT_DIR"
 
+          cd "$PROJECT_DIR"
           mkdir -p build-diagnostics
 
           ATTEMPT=1
           MAX_ATTEMPTS=3
 
-          while [[ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]]; do
-            echo "===== TENTATIVA $ATTEMPT DE $MAX_ATTEMPTS ====="
+          while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+            echo "Tentativa $ATTEMPT de $MAX_ATTEMPTS"
 
             if gradle \
               --no-daemon \
               --stacktrace \
               --max-workers=1 \
               assembleDebug \
-              2>&1 | tee "build-diagnostics/build-attempt-${ATTEMPT}.log"; then
+              2>&1 | tee \
+              "build-diagnostics/build-attempt-${ATTEMPT}.log"; then
 
-              echo "Compilação concluída."
+              echo "Compilacao concluida."
               break
             fi
 
-            if [[ "$ATTEMPT" -eq "$MAX_ATTEMPTS" ]]; then
-              echo "::error::A compilação falhou após $MAX_ATTEMPTS tentativas."
+            if [ "$ATTEMPT" -eq "$MAX_ATTEMPTS" ]; then
+              echo "::error::Falha na compilacao."
               exit 1
             fi
 
             ATTEMPT=$((ATTEMPT + 1))
-            echo "A compilação falhou. Será feita nova tentativa."
             sleep 10
           done
 
-      # 8. Verificar se o APK foi realmente criado
+      # 10. Verificar APK
       - name: Verify APK
         shell: bash
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
 
           APK_DIR="app/build/outputs/apk/debug"
 
-          if [[ ! -d "$APK_DIR" ]]; then
-            echo "::error::A pasta do APK não foi criada."
+          if [ ! -d "$APK_DIR" ]; then
+            echo "::error::Pasta APK nao encontrada."
             exit 1
           fi
 
-          mapfile -t apks < <(
-            find "$APK_DIR" -maxdepth 1 -type f -name '*.apk'
-          )
+          find "$APK_DIR" -maxdepth 1 -name '*.apk' -print
 
-          if [[ "${#apks[@]}" -eq 0 ]]; then
-            echo "::error::Nenhum APK foi encontrado."
+          if ! find "$APK_DIR" -maxdepth 1 \
+            -name '*.apk' | grep -q .; then
+            echo "::error::APK nao foi gerado."
             exit 1
           fi
 
-          echo "===== APK GERADO ====="
-          ls -lh "${apks[@]}"
-
-      # 9. Disponibilizar o APK
+      # 11. Disponibilizar APK
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: artemis-arm64-debug-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      # 10. Guardar registos mesmo em caso de falha
+      # 12. Guardar diagnosticos
       - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
