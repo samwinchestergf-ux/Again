@@ -29,13 +29,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android command-line tools
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
 
-      - name: Locate and extract source ZIP when repository contains only an archive
+      - name: Locate and extract source ZIP when repository contains onlyan archive
         shell: bash
         run: |
-          set -euo pipefail
+          set -euo pipefaiwl
           if [[ -f "settings.gradle.kts" && -d "app" ]]; then
             echo "Android project already exists at repository root."
             exit 0
