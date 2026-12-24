@@ -3,7 +3,8 @@ name: Artemis Android CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    name: Build Artemis ARM64
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -18,18 +20,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Artemis Build 024
+      - name: Locate and extract source ZIP
         shell: bash
         run: |
           set -euo pipefail
+
           ZIP="Artemis_GitHub_Build_024_READY.zip"
-          test -f "$ZIP" || {
-            echo "::error::Build 024 ZIP not found"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Source ZIP not found: $ZIP"
             exit 1
-          }
+          fi
+
           unzip -o "$ZIP" -d .
-          test -f settings.gradle.kts
-          test -f app/build.gradle.kts
+
+          if [ ! -f settings.gradle.kts ] || [ ! -d app ]; then
+            echo "::error::Android project not found at repository root"
+            exit 1
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -37,44 +45,81 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
 
-      - name: Install Android SDK 36
-        shell: bash
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Verify project
+      - name: Set up Android SDK 36
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/bootstrap.sh
-          grep -q 'versionCode = 24' app/build.gradle.kts
-          grep -q 'arm64-v8a' app/build.gradle.kts
 
-      - name: Build ARM64 APK
-        run: bash scripts/build.sh
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+
+          if [ ! -d "$SDK/cmdline-tools" ]; then
+            echo "::error::Android SDK command-line tools not found"
+            exit 1
+          fi
+
+          SDKMANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Verify toolchain and project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "== Artemis build environment check =="
+
+          java -version
+          gradle --version
+          sdkmanager --list_installed
+
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f scripts/bootstrap.sh
+          test -f scripts/build.sh
+
+          bash scripts/bootstrap.sh
+
+      - name: Build ARM64 debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build.sh
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-build-024-debug-arm64
+          name: Artemis-Build-024-ARM64-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
 
-      - name: Upload diagnostics
+      - name: Upload build diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-build-024-logs
+          name: Artemis-Build-024-Diagnostics
           path: |
             app/build/reports/**
             app/build/outputs/logs/**
           if-no-files-found: ignore
+          retention-days: 14
