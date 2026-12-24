@@ -1,5 +1,5 @@
 
-name: Artemis Build 029 - Inspect Source ZIP
+name: Artemis Android Build
 
 on:
   workflow_dispatch:
@@ -12,87 +12,143 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
-    name: Inspect Artemis Source Archive
+  build:
+    name: Artemis Build 029 - ARM64
     runs-on: ubuntu-latest
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      PROJECT_DIR: _artemis_source/Artemis_Fase1_Implementacao
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify source archive
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract Artemis source ZIP
         shell: bash
         run: |
           set -euo pipefail
 
           ZIP="Artemis_Build_029_SOURCE.zip"
 
-          echo "=== CHECK SOURCE ZIP ==="
+          test -f "$ZIP"
+          unzip -t "$ZIP"
 
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Source ZIP not found."
-            ls -lah
+          mkdir -p _artemis_source
+          unzip -q "$ZIP" -d _artemis_source
+
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+
+          echo "Artemis project extracted successfully."
+          echo "Project directory: $PROJECT_DIR"
+
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager -print -quit)"
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found."
             exit 1
           fi
 
-          ls -lh "$ZIP"
-          unzip -t "$ZIP"
+          yes | "$SDKMANAGER" --licenses || true
 
-      - name: List archive contents
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
+
+      - name: Set up Gradle 9.8.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.1'
+          cache-disabled: true
+
+      - name: Verify project configuration
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "=== ARCHIVE CONTENTS ==="
-          unzip -l Artemis_Build_029_SOURCE.zip
+          cd "$PROJECT_DIR"
 
-      - name: Extract source for inspection
+          echo "=== ARTEMIS BUILD 029 ==="
+
+          java -version
+          gradle --version
+
+          echo "Checking project files..."
+
+          test -f settings.gradle.kts
+          test -f build.gradle.kts
+          test -f app/build.gradle.kts
+
+          echo "Checking Android configuration..."
+
+          grep -nE 'compileSdk|minSdk|targetSdk|versionCode|versionName|abiFilters' \
+            app/build.gradle.kts
+
+          echo "Checking Media3 dependencies..."
+
+          grep -n 'media3-' app/build.gradle.kts || true
+
+          echo "Project verification completed."
+
+      - name: Build ARM64 debug APK
         shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p _artemis_source
+          cd "$PROJECT_DIR"
 
-          unzip -q Artemis_Build_029_SOURCE.zip \
-            -d _artemis_source
+          gradle \
+            --no-daemon \
+            --stacktrace \
+            --max-workers=1 \
+            assembleDebug
 
-          echo "=== EXTRACTED ROOT ==="
-          find _artemis_source -maxdepth 3 -type d -print
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
 
-          echo "=== GRADLE FILES ==="
-          find _artemis_source -maxdepth 8 -type f \( \
-            -name "settings.gradle" -o \
-            -name "settings.gradle.kts" -o \
-            -name "build.gradle" -o \
-            -name "build.gradle.kts" -o \
-            -name "gradle.properties" -o \
-            -name "gradlew" \
-          \) -print
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
-          echo "=== ANDROID MANIFESTS ==="
-          find _artemis_source -maxdepth 10 -type f \
-            -name "AndroidManifest.xml" -print
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
 
-          echo "=== PROJECT ROOT CANDIDATES ==="
+          echo "APK generated successfully:"
+          ls -lh "$APK"
 
-          while IFS= read -r file; do
-            directory="$(dirname "$file")"
-
-            if [ -f "$directory/app/build.gradle.kts" ] || \
-               [ -f "$directory/app/build.gradle" ]; then
-              echo "PROJECT ROOT: $directory"
-            fi
-          done < <(
-            find _artemis_source -maxdepth 8 -type f \
-              \( -name "settings.gradle.kts" -o \
-                 -name "settings.gradle" \)
-          )
-
-      - name: Upload inspection report
-        if: always()
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-029-Source-Inspection
-          path: _artemis_source/
-          if-no-files-found: warn
-          retention-days: 3
+          name: Artemis-Build-029-arm64
+          path: _artemis_source/Artemis_Fase1_Implementacao/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-Build-029-diagnostics
+          path: |
+            _artemis_source/Artemis_Fase1_Implementacao/app/build/reports/
+            _artemis_source/Artemis_Fase1_Implementacao/app/build/outputs/logs/
+          if-no-files-found: ignore
+          retention-days: 7
