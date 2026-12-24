@@ -30,6 +30,9 @@ jobs:
 
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: true
 
       - name: Locate and extract source ZIP when repository contains only an archive
         shell: bash
@@ -42,7 +45,6 @@ jobs:
           mapfile -t archives < <(find . -maxdepth 3 -type f \( -iname '*SOURCE*.zip' -o -iname '*source*.zip' \) ! -path './.git/*' | sort)
           if [[ "${#archives[@]}" -eq 0 ]]; then
             echo "::error::No Gradle project and no *SOURCE*.zip archive found."
-            echo "Commit the workflow first, then place one Artemis source ZIP in the repository."
             exit 1
           fi
           if [[ "${#archives[@]}" -gt 1 ]]; then
@@ -69,37 +71,13 @@ jobs:
           gradle-version: '9.8.1'
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Accept Android SDK licences
+      - name: Install Android SDK 36 packages
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-
-      - name: Install Android SDK platform and build tools (retry + package fallback)
-        shell: bash
-        run: |
-          set -euo pipefail
-          install_with_retry() {
-            local package="$1"
-            local attempt
-            for attempt in 1 2 3; do
-              echo "Installing ${package} (attempt ${attempt}/3)"
-              if sdkmanager --install "$package"; then return 0; fi
-              sleep $((attempt * 8))
-            done
-            return 1
-          }
-          install_with_retry "platform-tools"
-          install_with_retry "build-tools;36.0.0"
-          if ! install_with_retry "platforms;android-37.0"; then
-            echo "Primary SDK package id unavailable; trying platforms;android-37."
-            install_with_retry "platforms;android-37"
-          fi
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           sdkmanager --list_installed
-          if [[ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
-            echo "::error::Android API 37 platform was not installed in a recognised SDK directory."
-            exit 1
-          fi
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
 
       - name: Verify toolchain and project
         shell: bash
