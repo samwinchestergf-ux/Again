@@ -1,5 +1,5 @@
 
-name: Artemis Repository Diagnosis
+name: Artemis Build 029 - Inspect Source ZIP
 
 on:
   workflow_dispatch:
@@ -12,34 +12,55 @@ permissions:
   contents: read
 
 jobs:
-  diagnose:
-    name: Diagnose Artemis Project Structure
+  inspect:
+    name: Inspect Artemis Source Archive
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Diagnose repository structure
+      - name: Verify source archive
         shell: bash
         run: |
-          set -u
+          set -euo pipefail
 
-          echo "======================================"
-          echo "ARTEMIS REPOSITORY DIAGNOSTICS"
-          echo "======================================"
+          ZIP="Artemis_Build_029_SOURCE.zip"
 
-          echo ""
-          echo "1. CURRENT DIRECTORY"
-          pwd
+          echo "=== CHECK SOURCE ZIP ==="
 
-          echo ""
-          echo "2. ROOT DIRECTORY CONTENTS"
-          ls -la
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: Source ZIP not found."
+            ls -lah
+            exit 1
+          fi
 
-          echo ""
-          echo "3. ALL GRADLE PROJECT FILES"
-          find . -maxdepth 6 -type f \( \
+          ls -lh "$ZIP"
+          unzip -t "$ZIP"
+
+      - name: List archive contents
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "=== ARCHIVE CONTENTS ==="
+          unzip -l Artemis_Build_029_SOURCE.zip
+
+      - name: Extract source for inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p _artemis_source
+
+          unzip -q Artemis_Build_029_SOURCE.zip \
+            -d _artemis_source
+
+          echo "=== EXTRACTED ROOT ==="
+          find _artemis_source -maxdepth 3 -type d -print
+
+          echo "=== GRADLE FILES ==="
+          find _artemis_source -maxdepth 8 -type f \( \
             -name "settings.gradle" -o \
             -name "settings.gradle.kts" -o \
             -name "build.gradle" -o \
@@ -48,49 +69,30 @@ jobs:
             -name "gradlew" \
           \) -print
 
-          echo ""
-          echo "4. ANDROID MANIFEST FILES"
-          find . -maxdepth 8 -type f \
+          echo "=== ANDROID MANIFESTS ==="
+          find _artemis_source -maxdepth 10 -type f \
             -name "AndroidManifest.xml" -print
 
-          echo ""
-          echo "5. BOOTSTRAP SCRIPTS"
-          find . -maxdepth 8 -type f \
-            -name "bootstrap.sh" -print
-
-          echo ""
-          echo "6. ANDROID BUILD CONFIGURATION"
-          find . -maxdepth 8 -type f \
-            -name "app/build.gradle.kts" -print
-
-          echo ""
-          echo "7. GITHUB WORKFLOW FILES"
-          find .github/workflows -maxdepth 2 -type f \
-            -print 2>/dev/null || true
-
-          echo ""
-          echo "8. PROJECT ROOT CANDIDATES"
+          echo "=== PROJECT ROOT CANDIDATES ==="
 
           while IFS= read -r file; do
             directory="$(dirname "$file")"
+
             if [ -f "$directory/app/build.gradle.kts" ] || \
                [ -f "$directory/app/build.gradle" ]; then
               echo "PROJECT ROOT: $directory"
             fi
-          done < <(find . -maxdepth 6 -type f \
-            \( -name "settings.gradle.kts" -o \
-               -name "settings.gradle" \))
+          done < <(
+            find _artemis_source -maxdepth 8 -type f \
+              \( -name "settings.gradle.kts" -o \
+                 -name "settings.gradle" \)
+          )
 
-          echo ""
-          echo "======================================"
-          echo "DIAGNOSTICS COMPLETED"
-          echo "======================================"
-
-      - name: Upload diagnostic report
+      - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-Repository-Diagnostics
-          path: .
+          name: Artemis-029-Source-Inspection
+          path: _artemis_source/
           if-no-files-found: warn
           retention-days: 3
