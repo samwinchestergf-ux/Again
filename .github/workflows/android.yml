@@ -116,7 +116,7 @@ jobs:
           java -version
           gradle --version
 
-          grep -q 'versionCode = 26' app/build.gradle.kts
+          grep -q 'versionCode = 27' app/build.gradle.kts
           grep -q 'abiFilters.*arm64-v8a' app/build.gradle.kts
 
       - name: Build ARM64 debug APK
@@ -126,7 +126,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-fase2-build026-debug-arm64
+          name: artemis-fase2-build027-debug-arm64
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -135,7 +135,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: artemis-fase2-build026-build-logs
+          name: artemis-fase2-build027-build-logs
           path: |
             app/build/reports/**
             app/build/outputs/logs/**
