@@ -1,5 +1,5 @@
 
-name: Artemis Android Build
+name: Artemis Repository Diagnosis
 
 on:
   workflow_dispatch:
@@ -12,120 +12,85 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Artemis Build 029 - ARM64
+  diagnose:
+    name: Diagnose Artemis Project Structure
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Install Android SDK 36
+      - name: Diagnose repository structure
+        shell: bash
         run: |
-          set -euo pipefail
+          set -u
 
-          echo "Checking Android SDK..."
+          echo "======================================"
+          echo "ARTEMIS REPOSITORY DIAGNOSTICS"
+          echo "======================================"
 
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager -print -quit)"
+          echo ""
+          echo "1. CURRENT DIRECTORY"
+          pwd
 
-          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found."
-            exit 1
-          fi
+          echo ""
+          echo "2. ROOT DIRECTORY CONTENTS"
+          ls -la
 
-          yes | "$SDKMANAGER" --licenses || true
+          echo ""
+          echo "3. ALL GRADLE PROJECT FILES"
+          find . -maxdepth 6 -type f \( \
+            -name "settings.gradle" -o \
+            -name "settings.gradle.kts" -o \
+            -name "build.gradle" -o \
+            -name "build.gradle.kts" -o \
+            -name "gradle.properties" -o \
+            -name "gradlew" \
+          \) -print
 
-          "$SDKMANAGER" \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
+          echo ""
+          echo "4. ANDROID MANIFEST FILES"
+          find . -maxdepth 8 -type f \
+            -name "AndroidManifest.xml" -print
 
-      - name: Set up Gradle 9.8.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.8.1'
-          cache-disabled: true
+          echo ""
+          echo "5. BOOTSTRAP SCRIPTS"
+          find . -maxdepth 8 -type f \
+            -name "bootstrap.sh" -print
 
-      - name: Verify toolchain and project
-        run: |
-          set -euo pipefail
+          echo ""
+          echo "6. ANDROID BUILD CONFIGURATION"
+          find . -maxdepth 8 -type f \
+            -name "app/build.gradle.kts" -print
 
-          echo "=== ARTEMIS BUILD 029 ==="
+          echo ""
+          echo "7. GITHUB WORKFLOW FILES"
+          find .github/workflows -maxdepth 2 -type f \
+            -print 2>/dev/null || true
 
-          java -version
-          gradle --version
+          echo ""
+          echo "8. PROJECT ROOT CANDIDATES"
 
-          echo "Checking project structure..."
+          while IFS= read -r file; do
+            directory="$(dirname "$file")"
+            if [ -f "$directory/app/build.gradle.kts" ] || \
+               [ -f "$directory/app/build.gradle" ]; then
+              echo "PROJECT ROOT: $directory"
+            fi
+          done < <(find . -maxdepth 6 -type f \
+            \( -name "settings.gradle.kts" -o \
+               -name "settings.gradle" \))
 
-          test -f settings.gradle.kts
-          test -f build.gradle.kts
-          test -f app/build.gradle.kts
-          test -f scripts/bootstrap.sh
+          echo ""
+          echo "======================================"
+          echo "DIAGNOSTICS COMPLETED"
+          echo "======================================"
 
-          echo "Checking Android configuration..."
-
-          grep -q 'compileSdk = 36' app/build.gradle.kts
-          grep -q 'minSdk = 28' app/build.gradle.kts
-          grep -q 'targetSdk = 36' app/build.gradle.kts
-          grep -q 'versionCode = 29' app/build.gradle.kts
-          grep -q 'versionName = "0.9.1-media3-unified-player"' app/build.gradle.kts
-          grep -q 'abiFilters.*arm64-v8a' app/build.gradle.kts
-
-          echo "Checking Media3 dependencies..."
-
-          grep -q 'media3-exoplayer:' app/build.gradle.kts
-          grep -q 'media3-exoplayer-hls:' app/build.gradle.kts
-          grep -q 'media3-ui:' app/build.gradle.kts
-
-          bash scripts/bootstrap.sh
-
-          echo "All checks passed."
-
-      - name: Build ARM64 debug APK
-        run: |
-          gradle \
-            --no-daemon \
-            --stacktrace \
-            --max-workers=1 \
-            assembleDebug
-
-      - name: Verify APK
-        run: |
-          set -euo pipefail
-
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          test -f "$APK"
-
-          echo "APK generated successfully:"
-          ls -lh "$APK"
-
-      - name: Upload APK
+      - name: Upload diagnostic report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-Build-029-arm64
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-Build-029-diagnostics
-          path: |
-            app/build/reports/
-            app/build/outputs/logs/
-          if-no-files-found: ignore
-          retention-days: 7
+          name: Artemis-Repository-Diagnostics
+          path: .
+          if-no-files-found: warn
+          retention-days: 3
