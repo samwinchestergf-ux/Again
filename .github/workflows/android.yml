@@ -12,22 +12,23 @@ contents: read
 
 jobs:
 build:
-name: Build Artemis ARM64
+name: Artemis Build 029 - ARM64
 runs-on: ubuntu-latest
 
+defaults:
+  run:
+    working-directory: Artemis_Fase1_Implementacao
+
 steps:
-  # 1. Obter o código-fonte
   - name: Checkout repository
     uses: actions/checkout@v4
 
-  # 2. Configurar JDK 21
   - name: Set up JDK 21
     uses: actions/setup-java@v4
     with:
       distribution: temurin
       java-version: '21'
 
-  # 3. Configurar Android SDK
   - name: Set up Android SDK
     uses: android-actions/setup-android@v3
 
@@ -37,24 +38,22 @@ steps:
       sdkmanager "platforms;android-36"
       sdkmanager "build-tools;36.0.0"
 
-  # 4. Configurar Gradle 9.8.1
   - name: Set up Gradle 9.8.1
     uses: gradle/actions/setup-gradle@v4
     with:
       gradle-version: '9.8.1'
       cache-disabled: true
 
-  # 5. Verificar ambiente e configuração
   - name: Verify toolchain and project
     run: |
       set -euo pipefail
 
-      echo "=== Artemis Build 029 ==="
+      echo "=== ARTEMIS BUILD 029 ==="
 
       java -version
       gradle --version
 
-      echo "Checking project files..."
+      echo "Checking project structure..."
 
       test -f settings.gradle.kts
       test -f build.gradle.kts
@@ -72,9 +71,9 @@ steps:
 
       echo "Checking Media3 dependencies..."
 
-      grep -q 'media3-exoplayer' app/build.gradle.kts
-      grep -q 'media3-exoplayer-hls' app/build.gradle.kts
-      grep -q 'media3-ui' app/build.gradle.kts
+      grep -q 'media3-exoplayer:' app/build.gradle.kts
+      grep -q 'media3-exoplayer-hls:' app/build.gradle.kts
+      grep -q 'media3-ui:' app/build.gradle.kts
 
       echo "Running bootstrap validation..."
 
@@ -82,7 +81,6 @@ steps:
 
       echo "All checks passed."
 
-  # 6. Compilar APK ARM64
   - name: Build ARM64 debug APK
     run: |
       gradle \
@@ -91,38 +89,32 @@ steps:
         --max-workers=1 \
         assembleDebug
 
-  # 7. Verificar APK produzido
   - name: Verify APK
     run: |
       set -euo pipefail
 
       APK="app/build/outputs/apk/debug/app-debug.apk"
 
-      if [ ! -f "$APK" ]; then
-        echo "ERROR: APK was not generated."
-        exit 1
-      fi
+      test -f "$APK"
 
-      echo "APK successfully generated:"
+      echo "APK generated successfully:"
       ls -lh "$APK"
 
-  # 8. Disponibilizar APK
   - name: Upload APK
     uses: actions/upload-artifact@v4
     with:
       name: Artemis-Build-029-arm64
-      path: app/build/outputs/apk/debug/app-debug.apk
+      path: Artemis_Fase1_Implementacao/app/build/outputs/apk/debug/app-debug.apk
       if-no-files-found: error
       retention-days: 14
 
-  # 9. Guardar diagnósticos em caso de falha
-  - name: Upload build diagnostics
+  - name: Upload diagnostics
     if: failure()
     uses: actions/upload-artifact@v4
     with:
       name: Artemis-Build-029-diagnostics
       path: |
-        app/build/reports/
-        app/build/outputs/logs/
+        Artemis_Fase1_Implementacao/app/build/reports/
+        Artemis_Fase1_Implementacao/app/build/outputs/logs/
       if-no-files-found: ignore
       retention-days: 7
