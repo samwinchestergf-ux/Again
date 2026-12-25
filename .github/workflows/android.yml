@@ -1,28 +1,15 @@
-
 name: Artemis Android Build
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
-
-permissions:
-  contents: read
+    branches: [ main, master ]
 
 jobs:
   build:
-    name: Artemis ARM64 Android Build
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      JAVA_VERSION: '21'
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
@@ -31,175 +18,36 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Verify source ZIP
-        id: source
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mapfile -t ZIPS < <(
-            find . -maxdepth 3 -type f \
-              -iname 'Artemis*SOURCE*.zip' \
-              -not -path './.git/*'
-          )
-
-          if [ "${#ZIPS[@]}" -ne 1 ]; then
-            echo "Expected exactly one Artemis source ZIP."
-            printf '%s\n' "${ZIPS[@]:-No ZIP found}"
-            exit 1
-          fi
-
-          ZIP="${ZIPS[0]}"
-          echo "Selected source: $ZIP"
-
-          unzip -t "$ZIP"
-
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-
-      - name: Extract and detect project
-        id: project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p _artemis_source
-          unzip -q "${{ steps.source.outputs.zip }}" \
-            -d _artemis_source
-
-          mapfile -t PROJECTS < <(
-            find _artemis_source \
-              -type f -name settings.gradle.kts \
-              -not -path '*/build/*'
-          )
-
-          if [ "${#PROJECTS[@]}" -ne 1 ]; then
-            echo "Could not identify one unique Gradle project."
-            printf '%s\n' "${PROJECTS[@]:-}"
-            exit 1
-          fi
-
-          PROJECT_DIR="$(dirname "${PROJECTS[0]}")"
-
-          test -f "$PROJECT_DIR/build.gradle.kts"
-          test -f "$PROJECT_DIR/app/build.gradle.kts"
-
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
-          echo "Detected project: $PROJECT_DIR"
-
-      - name: Verify Android configuration
-        shell: bash
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: |
-          set -euo pipefail
-
-          echo "Checking Android project..."
-
-          grep -nE \
-            'compileSdk|minSdk|targetSdk|versionCode|versionName' \
-            app/build.gradle.kts
-
-          echo "Project configuration found."
-
-      - name: Install Android SDK 36
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find \
-              "$ANDROID_HOME/cmdline-tools" \
-              -type f -name sdkmanager \
-              | sort -V | tail -n 1)"
-          fi
-
-          if [ -z "${SDKMANAGER:-}" ] || \
-             [ ! -x "$SDKMANAGER" ]; then
-            echo "Android SDK command-line tools not found."
-            exit 1
-          fi
-
-          echo "Using: $SDKMANAGER"
-
-          yes | "$SDKMANAGER" --licenses \
-            || true
-
-          "$SDKMANAGER" --install \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0"
-
-      - name: Set up Gradle 9.8.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
 
-      - name: Verify toolchain
+      - name: Verify build configuration
+        run: bash scripts/bootstrap.sh
+
+      - name: Verify source regressions
+        run: bash scripts/verify-source.sh
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon --stacktrace --max-workers=1 assembleDebug
+
+      - name: Verify APK output
         shell: bash
         run: |
           set -euo pipefail
-
-          java -version
-          gradle --version
-          "$ANDROID_HOME/platform-tools/adb" version
-
-      - name: Build ARM64 debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          gradle \
-            --no-daemon \
-            --stacktrace \
-            --max-workers=1 \
-            -Pkotlin.compiler.execution.strategy=in-process \
-            assembleDebug
-
-      - name: Verify APK
-        id: apk
-        working-directory: ${{ steps.project.outputs.dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p ../../_artemis_apk
-
-          mapfile -t APKS < <(
-            find app/build/outputs/apk/debug \
-              -maxdepth 1 -type f -name '*.apk'
-          )
-
-          if [ "${#APKS[@]}" -eq 0 ]; then
-            echo "No APK was generated."
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK" || {
+            echo "APK not found or empty: $APK"
+            find app/build/outputs -maxdepth 6 -type f -print 2>/dev/null || true
             exit 1
-          fi
+          }
+          echo "APK verified: $APK"
 
-          for APK in "${APKS[@]}"; do
-            echo "Generated: $APK"
-            ls -lh "$APK"
-            cp "$APK" ../../_artemis_apk/
-          done
-
-      - name: Upload ARM64 APK
-        if: success()
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-ARM64-APK
-          path: _artemis_apk/*.apk
+          name: Artemis-Build-039-arm64
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-Build-Diagnostics
-          path: |
-            _artemis_source/
-            **/build/reports/
-            **/build/outputs/logs/
-          if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 30
