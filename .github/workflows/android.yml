@@ -3,12 +3,11 @@ name: Artemis Android Build
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,61 +21,64 @@ jobs:
       - name: Prepare Artemis source
         shell: bash
         run: |
-          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os, shutil
 
-          # If the repository already contains the Android project, use it.
-          if [[ -f "settings.gradle.kts" && -d "app" ]]; then
-            echo "Android project found at repository root."
-          else
-            # Otherwise, locate exactly one source ZIP and extract it.
-            mapfile -t archives < <(
-              find . -maxdepth 4 -type f \\
-                \( -iname '*SOURCE*.zip' -o -iname '*source*.zip' \\) \\
-                ! -path './.git/*' | sort
-            )
+          workspace = Path(os.environ['GITHUB_WORKSPACE']).resolve()
+          if (workspace / 'settings.gradle.kts').is_file() and (workspace / 'app').is_dir():
+              print('Android project found at repository root.')
+          else:
+              archives = sorted(p for p in workspace.glob('*')
+                                if p.is_file() and p.name.lower().endswith('.zip')
+                                and 'source' in p.name.lower())
+              if len(archives) != 1:
+                  raise SystemExit(f'Expected exactly one SOURCE ZIP in repository root; found {len(archives)}.')
 
-            if [[ "${#archives[@]}" -eq 0 ]]; then
-              echo "::error::No Android project at repository root and no *SOURCE*.zip archive found."
-              exit 1
-            fi
+              unpack = Path(os.environ['RUNNER_TEMP']) / 'artemis-source'
+              shutil.rmtree(unpack, ignore_errors=True)
+              unpack.mkdir(parents=True)
+              with ZipFile(archives[0]) as zf:
+                  root = unpack.resolve()
+                  for info in zf.infolist():
+                      target = (unpack / info.filename).resolve()
+                      if target != root and root not in target.parents:
+                          raise SystemExit(f'Unsafe path in source ZIP: {info.filename}')
+                  zf.extractall(unpack)
 
-            if [[ "${#archives[@]}" -gt 1 ]]; then
-              printf 'Multiple source ZIPs found:\\n%s\\n' "${archives[@]}"
-              echo "::error::Keep only one active Artemis source ZIP in the repository."
-              exit 1
-            fi
+              settings_files = list(unpack.rglob('settings.gradle.kts'))
+              if len(settings_files) != 1:
+                  raise SystemExit(f'Expected one settings.gradle.kts in source ZIP; found {len(settings_files)}.')
+              project = settings_files[0].parent
+              if not (project / 'app').is_dir():
+                  raise SystemExit('Source ZIP project root has no app/ directory.')
+              for item in project.iterdir():
+                  dest = workspace / item.name
+                  if dest.exists() and dest.is_dir():
+                      shutil.rmtree(dest)
+                  elif dest.exists():
+                      dest.unlink()
+                  if item.is_dir():
+                      shutil.copytree(item, dest)
+                  else:
+                      shutil.copy2(item, dest)
+              print(f'Extracted Artemis source: {archives[0].name}')
 
-            mkdir -p "$RUNNER_TEMP/artemis-source"
-            unzip -q "${archives[0]}" -d "$RUNNER_TEMP/artemis-source"
-
-            project_file="$(find "$RUNNER_TEMP/artemis-source" -type f -name settings.gradle.kts -print -quit)"
-            if [[ -z "$project_file" ]]; then
-              echo "::error::The source ZIP does not contain settings.gradle.kts."
-              exit 1
-            fi
-
-            project_dir="$(dirname "$project_file")"
-            rsync -a --exclude='.git' "$project_dir/" "$GITHUB_WORKSPACE/"
-
-            echo "Extracted Artemis source from ${archives[0]}."
-          fi
-
-          test -f settings.gradle.kts
-          test -d app
-          test -f scripts/bootstrap.sh
-          test -f scripts/build.sh
-          test -f scripts/verify-source.sh
+          required = ['settings.gradle.kts', 'app/build.gradle.kts',
+                      'scripts/bootstrap.sh', 'scripts/build.sh', 'scripts/verify-source.sh']
+          missing = [name for name in required if not (workspace / name).is_file()]
+          if missing:
+              raise SystemExit('Missing required project files: ' + ', '.join(missing))
+          print('Artemis source structure verified.')
+          PYTHON
 
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
 
-      - name: Verify build configuration
-        shell: bash
-        run: bash scripts/bootstrap.sh
-
-      - name: Verify source regressions
+      - name: Verify build configuration and source
         shell: bash
         run: bash scripts/verify-source.sh
 
@@ -87,24 +89,21 @@ jobs:
       - name: Verify APK output
         shell: bash
         run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [[ ! -s "$APK" ]]; then
-            echo "::error::APK not found or empty: $APK"
-            echo "APK files found under app/build/outputs:"
-            find app/build/outputs -maxdepth 6 -type f -print 2>/dev/null || true
-            exit 1
-          fi
-
-          echo "Verified APK: $APK"
-          ls -lh "$APK"
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          root = Path('app/build/outputs/apk/debug')
+          apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
+          if not apks:
+              raise SystemExit('No non-empty debug APK found in app/build/outputs/apk/debug/.')
+          for apk in apks:
+              print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
+          PYTHON
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-Build-039-debug-arm64
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Artemis-debug-arm64
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -112,7 +111,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-Build-039-diagnostics
+          name: Artemis-build-diagnostics
           path: |
             app/build/reports/**
             app/build/outputs/logs/**
