@@ -8,8 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
@@ -18,36 +19,102 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Gradle
+      - name: Prepare Artemis source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # If the repository already contains the Android project, use it.
+          if [[ -f "settings.gradle.kts" && -d "app" ]]; then
+            echo "Android project found at repository root."
+          else
+            # Otherwise, locate exactly one source ZIP and extract it.
+            mapfile -t archives < <(
+              find . -maxdepth 4 -type f \\
+                \( -iname '*SOURCE*.zip' -o -iname '*source*.zip' \\) \\
+                ! -path './.git/*' | sort
+            )
+
+            if [[ "${#archives[@]}" -eq 0 ]]; then
+              echo "::error::No Android project at repository root and no *SOURCE*.zip archive found."
+              exit 1
+            fi
+
+            if [[ "${#archives[@]}" -gt 1 ]]; then
+              printf 'Multiple source ZIPs found:\\n%s\\n' "${archives[@]}"
+              echo "::error::Keep only one active Artemis source ZIP in the repository."
+              exit 1
+            fi
+
+            mkdir -p "$RUNNER_TEMP/artemis-source"
+            unzip -q "${archives[0]}" -d "$RUNNER_TEMP/artemis-source"
+
+            project_file="$(find "$RUNNER_TEMP/artemis-source" -type f -name settings.gradle.kts -print -quit)"
+            if [[ -z "$project_file" ]]; then
+              echo "::error::The source ZIP does not contain settings.gradle.kts."
+              exit 1
+            fi
+
+            project_dir="$(dirname "$project_file")"
+            rsync -a --exclude='.git' "$project_dir/" "$GITHUB_WORKSPACE/"
+
+            echo "Extracted Artemis source from ${archives[0]}."
+          fi
+
+          test -f settings.gradle.kts
+          test -d app
+          test -f scripts/bootstrap.sh
+          test -f scripts/build.sh
+          test -f scripts/verify-source.sh
+
+      - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.1'
 
       - name: Verify build configuration
+        shell: bash
         run: bash scripts/bootstrap.sh
 
       - name: Verify source regressions
+        shell: bash
         run: bash scripts/verify-source.sh
 
-      - name: Assemble debug APK
-        run: gradle --no-daemon --stacktrace --max-workers=1 assembleDebug
+      - name: Build ARM64 debug APK
+        shell: bash
+        run: bash scripts/build.sh
 
       - name: Verify APK output
         shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK" || {
-            echo "APK not found or empty: $APK"
+
+          if [[ ! -s "$APK" ]]; then
+            echo "::error::APK not found or empty: $APK"
+            echo "APK files found under app/build/outputs:"
             find app/build/outputs -maxdepth 6 -type f -print 2>/dev/null || true
             exit 1
-          }
-          echo "APK verified: $APK"
+          fi
 
-      - name: Upload APK
+          echo "Verified APK: $APK"
+          ls -lh "$APK"
+
+      - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-Build-039-arm64
+          name: Artemis-Build-039-debug-arm64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-Build-039-diagnostics
+          path: |
+            app/build/reports/**
+            app/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 14
