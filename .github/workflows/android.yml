@@ -86,7 +86,9 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --max-workers=1 clean assembleDebug --stacktrace
+          # GitHub-hosted runners have more RAM than the 4 GB local build target.
+          # Raise the CI-only Gradle heap for APK compression/packaging; keep gradle.properties unchanged.
+          ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleDebug --stacktrace
 
       - name: Verify APK output
         shell: bash
