@@ -1,0 +1,119 @@
+name: Artemis Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Prepare Artemis source
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os, shutil
+
+          workspace = Path(os.environ['GITHUB_WORKSPACE']).resolve()
+          if (workspace / 'settings.gradle.kts').is_file() and (workspace / 'app').is_dir():
+              print('Android project found at repository root.')
+          else:
+              archives = sorted(p for p in workspace.glob('*')
+                                if p.is_file() and p.name.lower().endswith('.zip')
+                                and 'source' in p.name.lower())
+              if len(archives) != 1:
+                  raise SystemExit(f'Expected exactly one SOURCE ZIP in repository root; found {len(archives)}.')
+
+              unpack = Path(os.environ['RUNNER_TEMP']) / 'artemis-source'
+              shutil.rmtree(unpack, ignore_errors=True)
+              unpack.mkdir(parents=True)
+              with ZipFile(archives[0]) as zf:
+                  root = unpack.resolve()
+                  for info in zf.infolist():
+                      target = (unpack / info.filename).resolve()
+                      if target != root and root not in target.parents:
+                          raise SystemExit(f'Unsafe path in source ZIP: {info.filename}')
+                  zf.extractall(unpack)
+
+              settings_files = list(unpack.rglob('settings.gradle.kts'))
+              if len(settings_files) != 1:
+                  raise SystemExit(f'Expected one settings.gradle.kts in source ZIP; found {len(settings_files)}.')
+              project = settings_files[0].parent
+              if not (project / 'app').is_dir():
+                  raise SystemExit('Source ZIP project root has no app/ directory.')
+              for item in project.iterdir():
+                  dest = workspace / item.name
+                  if dest.exists() and dest.is_dir():
+                      shutil.rmtree(dest)
+                  elif dest.exists():
+                      dest.unlink()
+                  if item.is_dir():
+                      shutil.copytree(item, dest)
+                  else:
+                      shutil.copy2(item, dest)
+              print(f'Extracted Artemis source: {archives[0].name}')
+
+          required = ['settings.gradle.kts', 'app/build.gradle.kts',
+                      'scripts/bootstrap.sh', 'scripts/build.sh', 'scripts/verify-source.sh']
+          missing = [name for name in required if not (workspace / name).is_file()]
+          if missing:
+              raise SystemExit('Missing required project files: ' + ', '.join(missing))
+          print('Artemis source structure verified.')
+          PYTHON
+
+      - name: Set up Gradle 9.8.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.1'
+
+      - name: Verify build configuration and source
+        shell: bash
+        run: bash scripts/verify-source.sh
+
+      - name: Build ARM64 debug APK
+        shell: bash
+        run: bash scripts/build.sh
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          root = Path('app/build/outputs/apk/debug')
+          apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
+          if not apks:
+              raise SystemExit('No non-empty debug APK found in app/build/outputs/apk/debug/.')
+          for apk in apks:
+              print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
+          PYTHON
+
+      - name: Upload ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-debug-arm64
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-build-diagnostics
+          path: |
+            app/build/reports/**
+            app/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 14
