@@ -7,6 +7,11 @@ on:
 
 jobs:
   build:
+    # Only build on pushes that add a source archive. Deleting the temporary
+    # upload after a successful run must not launch a second, empty build.
+    if: >-
+      ${{ github.event_name != 'push' ||
+          contains(join(github.event.head_commit.added, ','), '_SOURCE.zip') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
