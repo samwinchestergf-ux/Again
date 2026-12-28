@@ -105,68 +105,7 @@ jobs:
         shell: bash
         run: python3 scripts/apply-music-player-fixes.py
 
-      - name: Set up Gradle 9.8.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.8.1'
-
-      - name: Verify build configuration and source
-        shell: bash
-        run: bash scripts/verify-source.sh
-
-      - name: Build ARM64 debug APK
-        shell: bash
-        run: |
-          chmod +x ./gradlew
-          # GitHub-hosted runners have more RAM than the 4 GB local build target.
-          # Raise the CI-only Gradle heap for APK compression/packaging; keep gradle.properties unchanged.
-          ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleDebug --stacktrace
-
-      - name: Verify APK output
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          root = Path('app/build/outputs/apk/debug')
-          apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
-          if not apks:
-              raise SystemExit('No non-empty debug APK found in app/build/outputs/apk/debug/.')
-          for apk in apks:
-              print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
-          PYTHON
-
-      - name: Package patched Artemis source ZIP
-        shell: bash
-        run: |
-          zip -qr Artemis_Build021_85_MUSIC_PLAYER_FIX_SOURCE.zip . \
-            -x '.git/*' '.gradle/*' '**/build/*' 'Artemis_Build021_82_HEADER_OVERLAY_FIX_SOURCE.zip'
-
-      - name: Upload patched Artemis source ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-Build021-85-Source
-          path: Artemis_Build021_83_IMMERSIVE_DETAILS_SOURCE.zip
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload ARM64 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-debug-arm64
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-build-diagnostics
-          path: |
-            app/build/reports/**
-            app/build/outputs/logs/**
-          if-no-files-found: ignore
-          retention-days: 14      - name: Verify corrected UI source is present
+      - name: Verify corrected UI source is present
         shell: bash
         run: |
           python3 - <<'PYTHON'
@@ -176,8 +115,8 @@ jobs:
           music = Path('app/src/main/java/com/artemis/next/IptvPlayerActivity.kt').read_text(encoding='utf-8')
           checks = {
               'Music two-column poster sizing': '((screenWidthDp - 36.dp) / 2f)' in media,
-              'Movie/series backdrop behind global header': 'offset(y = -topBrandBarHeight)' in media,
-              'Status bar hidden in immersive mode': 'SYSTEM_UI_FLAG_IMMERSIVE_STICKY' in main and 'window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())' in main,
+              'Movie/series hero extends behind global header': 'offset(y = -topBrandBarHeight)' in media,
+              'Transparent status bar for movie/series pages': 'SYSTEM_UI_FLAG_IMMERSIVE_STICKY' in main and 'window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())' in main,
               'Music queue scroll enabled': 'upcomingTracks.forEachIndexed' in music and 'verticalScroll(rememberScrollState())' in music,
               'Persistent favorite control': 'musicFavoriteKey' in music and 'putBoolean(favoriteKey, favorite)' in music,
               'Functional overflow menu': 'DropdownMenu(expanded = menuExpanded' in music,
@@ -219,20 +158,6 @@ jobs:
           for apk in apks:
               print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
           PYTHON
-
-      - name: Package patched Artemis source ZIP
-        shell: bash
-        run: |
-          zip -qr Artemis_Build021_83_IMMERSIVE_DETAILS_SOURCE.zip . \
-            -x '.git/*' '.gradle/*' '**/build/*' 'Artemis_Build021_82_HEADER_OVERLAY_FIX_SOURCE.zip'
-
-      - name: Upload patched Artemis source ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artemis-Build021-83-Source
-          path: Artemis_Build021_83_IMMERSIVE_DETAILS_SOURCE.zip
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
