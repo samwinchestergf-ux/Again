@@ -101,6 +101,81 @@ jobs:
               print(f'Import already present in {source}; no change needed.')
           PYTHON
 
+      - name: Apply immersive detail backdrop and hidden status bar
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          main_path = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
+          media_path = Path('app/src/main/java/com/artemis/next/MediaLibraryPage.kt')
+          main = main_path.read_text(encoding='utf-8')
+          media = media_path.read_text(encoding='utf-8')
+
+          old_system = '''            @Suppress("DEPRECATION")
+                      // Oculta a barra de estado (hora, VPN, rede e bateria), mantendo a navegação por gestos Android.
+                      window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                          android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                          android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR'''
+          if old_system not in main:
+              old_system = '''            @Suppress("DEPRECATION")
+                      // Oculta a barra de estado (hora, VPN, rede e bateria), mantendo a navegação por gestos Android.
+                      window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                          android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                          android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR'''
+          # Replace the actual block independent of indentation inside the SideEffect.
+          start = main.find('            @Suppress("DEPRECATION")', main.find('window.statusBarColor'))
+          end_marker = '                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR'
+          end = main.find(end_marker, start)
+          if start < 0 or end < 0:
+              raise SystemExit('Could not locate the existing immersive system-bar configuration.')
+          end += len(end_marker)
+          system_block = '''            // Imersivo persistente: esconder hora, rede, VPN e bateria; preservar a navegação por gestos.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())
+                window.insetsController?.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }'''
+          main = main[:start] + system_block + main[end:]
+
+          old_top = '''                top = padding.calculateTopPadding(),'''
+          new_top = '''                top = if (page in listOf("Filmes", "Séries")) 0.dp else padding.calculateTopPadding(),'''
+          if old_top not in main:
+              raise SystemExit('Could not locate Scaffold top inset handling.')
+          main = main.replace(old_top, new_top, 1)
+
+          old_media = '''    // O conteúdo da página começa abaixo da barra de sistema e do cabeçalho global.
+    // Estender o backdrop por ambas as alturas permite que a imagem chegue ao topo,
+    // ficando por trás do logótipo e dos controlos, tal como acontece na Home.
+    val statusBarHeight = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
+    val heroTopExtension = topBrandBarHeight + statusBarHeight
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 128.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Box(Modifier.fillMaxWidth().height(440.dp + statusBarHeight).offset(y = -heroTopExtension)) {
+            AsyncImage(model = backdrop, imageLoader = imageLoader, contentDescription = "Imagem de destaque de ${item.name}", modifier = Modifier.fillMaxWidth().requiredHeight(440.dp + heroTopExtension), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxWidth().requiredHeight(440.dp + heroTopExtension).background(androidx.compose.ui.graphics.Brush.verticalGradient('''
+          new_media = '''    // O ecrã de detalhe começa atrás do cabeçalho global: o backdrop ocupa o topo absoluto.
+    // O cabeçalho mantém-se por cima; não há deslocamento interno sujeito ao recorte do scroll.
+    Column(Modifier.fillMaxSize().offset(y = -topBrandBarHeight).verticalScroll(rememberScrollState()).padding(bottom = 128.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Box(Modifier.fillMaxWidth().height(440.dp)) {
+            AsyncImage(model = backdrop, imageLoader = imageLoader, contentDescription = "Imagem de destaque de ${item.name}", modifier = Modifier.fillMaxWidth().requiredHeight(440.dp), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxWidth().requiredHeight(440.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient('''
+          if old_media not in media:
+              raise SystemExit('Could not locate the old detail backdrop layout for replacement.')
+          media = media.replace(old_media, new_media, 1)
+
+          main_path.write_text(main, encoding='utf-8')
+          media_path.write_text(media, encoding='utf-8')
+          print('Applied sticky immersive status-bar hiding and full-bleed movie/series backdrop.')
+          PYTHON
+
       - name: Verify corrected UI source is present
         shell: bash
         run: |
@@ -110,8 +185,8 @@ jobs:
           main = Path('app/src/main/java/com/artemis/next/MainActivity.kt').read_text(encoding='utf-8')
           checks = {
               'Music two-column poster sizing': '((screenWidthDp - 36.dp) / 2f)' in media,
-              'Movie/series hero extends behind global header': 'heroTopExtension = topBrandBarHeight + statusBarHeight' in media,
-              'Transparent status bar for movie/series pages': 'window.statusBarColor = android.graphics.Color.TRANSPARENT' in main,
+              'Movie/series backdrop starts behind global header': 'offset(y = -topBrandBarHeight)' in media and 'heroTopExtension' not in media,
+              'Status bar hidden in immersive mode': 'window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())' in main and 'SYSTEM_UI_FLAG_IMMERSIVE_STICKY' in main,
               'Global header overlay z-index': '.zIndex(2f)' in main,
           }
           for label, ok in checks.items():
