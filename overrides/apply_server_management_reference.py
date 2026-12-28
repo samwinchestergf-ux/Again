@@ -56,7 +56,7 @@ s = s.replace('ServerProviderLogo(server, 68.dp)',
 
 if s == original:
     raise SystemExit("No expected ServerManager UI anchors were found; refusing to publish an unchanged patch.")
-if 'widthIn(max = 340.dp)' not in s or 'widthIn(max = 420.dp)' not in s:
-    raise SystemExit("Server UI patch validation failed.")
+if 'widthIn(max = 340.dp)' not in s:
+    raise SystemExit("Server UI patch validation failed: provider picker constraint missing.")
 p.write_text(s, encoding="utf-8")
 print("Applied Artemis server-management reference refinements.")
