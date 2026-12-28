@@ -101,81 +101,24 @@ jobs:
               print(f'Import already present in {source}; no change needed.')
           PYTHON
 
-      - name: Extend movie and series wallpapers behind global header
+      - name: Verify corrected UI source is present
         shell: bash
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-
-          media = Path('app/src/main/java/com/artemis/next/MediaLibraryPage.kt')
-          main = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
-          if not media.is_file() or not main.is_file():
-              raise SystemExit('Required detail/header Kotlin source is missing.')
-
-          lines = media.read_text(encoding='utf-8').splitlines()
-          if not any('val heroTopExtension = topBrandBarHeight + statusBarHeight' in x for x in lines):
-              idx = next((i for i, x in enumerate(lines) if 'val topBrandBarHeight = if (' in x), None)
-              if idx is None:
-                  raise SystemExit('Could not locate topBrandBarHeight in MediaLibraryPage.kt.')
-              lines[idx+1:idx+1] = [
-                  '    val statusBarHeight = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()',
-                  '    val heroTopExtension = topBrandBarHeight + statusBarHeight'
-              ]
-              media.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-
-          text = media.read_text(encoding='utf-8')
-          if 'val heroTopExtension = topBrandBarHeight + statusBarHeight' not in text:
-              raise SystemExit('Wallpaper extension variables were not applied.')
-          text = text.replace('.height(440.dp).offset(y = -topBrandBarHeight)',
-                              '.height(440.dp + statusBarHeight).offset(y = -heroTopExtension)', 1)
-          text = text.replace('.requiredHeight(440.dp + topBrandBarHeight)',
-                              '.requiredHeight(440.dp + heroTopExtension)', 2)
-          if '.height(440.dp + statusBarHeight).offset(y = -heroTopExtension)' not in text:
-              raise SystemExit('Could not apply the hero container dimensions.')
-          media.write_text(text, encoding='utf-8')
-
-          # Force a two-column horizontal shelf on phones: account for the 30dp
-          # padding inside the Daily Mix card plus the 10dp inter-card gap.
-          music = media
-          music_text = music.read_text(encoding='utf-8')
-          import re
-          start = music_text.find('private fun MusicDiscoverContent(')
-          end = music_text.find('@Composable\\ninternal fun MediaLibraryPage', start)
-          if start < 0 or end < 0:
-              raise SystemExit('Could not isolate MusicDiscoverContent in MediaLibraryPage.kt.')
-          section = music_text[start:end]
-          new_width = '    val posterWidth = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 72).coerceAtLeast(240) / 2).dp'
-          if new_width not in section:
-              lines = section.splitlines()
-              candidates = [i for i, line in enumerate(lines) if 'posterWidth' in line and '=' in line]
-              if len(candidates) != 1:
-                  raise SystemExit(f'Expected one posterWidth declaration in MusicDiscoverContent; found {len(candidates)}.')
-              lines[candidates[0]] = new_width
-              section = '\\n'.join(lines)
-              music_text = music_text[:start] + section + music_text[end:]
-          music.write_text(music_text, encoding='utf-8')
-
-          # The global brand row must remain transparent and above the detail
-          # hero; transparent status-bar color allows the hero to reach the top.
-          main_text = main.read_text(encoding='utf-8')
-          old_status = 'window.statusBarColor = bg.toArgb()'
-          new_status = 'window.statusBarColor = if (page == "Filmes" || page == "Séries") android.graphics.Color.TRANSPARENT else bg.toArgb()'
-          if old_status in main_text:
-              main_text = main_text.replace(old_status, new_status, 1)
-          elif new_status not in main_text:
-              raise SystemExit('Could not locate statusBarColor assignment in MainActivity.kt.')
-          main_text = main_text.replace('.zIndex(1f)\n                        .background(Color.Transparent)',
-                                      '.zIndex(2f)\n                        .background(Color.Transparent)', 1)
-          main.write_text(main_text, encoding='utf-8')
-
-          # Validate both targeted edits before Gradle starts.
-          final_music = music.read_text(encoding='utf-8')
-          final_main = main.read_text(encoding='utf-8')
-          if new_width not in final_music:
-              raise SystemExit('Music shelf width validation failed.')
-          if new_status not in final_main or '.zIndex(2f)' not in final_main:
-              raise SystemExit('Movie/series header overlay validation failed.')
-          print('Applied Music two-poster shelf sizing and transparent movie/series detail header layering.')
+          media = Path('app/src/main/java/com/artemis/next/MediaLibraryPage.kt').read_text(encoding='utf-8')
+          main = Path('app/src/main/java/com/artemis/next/MainActivity.kt').read_text(encoding='utf-8')
+          checks = {
+              'Music two-column poster sizing': 'screenWidthDp - 72' in media,
+              'Movie/series hero extends behind global header': 'heroTopExtension = topBrandBarHeight + statusBarHeight' in media,
+              'Transparent status bar for movie/series pages': 'android.graphics.Color.TRANSPARENT else bg.toArgb()' in main,
+              'Global header overlay z-index': '.zIndex(2f)' in main,
+          }
+          for label, ok in checks.items():
+              print(('OK' if ok else 'MISSING') + ': ' + label)
+          missing = [label for label, ok in checks.items() if not ok]
+          if missing:
+              raise SystemExit('Corrected source is incomplete: ' + ', '.join(missing))
           PYTHON
 
       - name: Set up Gradle 9.8.1
