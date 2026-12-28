@@ -73,6 +73,28 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Fix delegated editingServer smart cast
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+
+          source = Path('app/src/main/java/com/artemis/next/ServerManager.kt')
+          if not source.is_file():
+              raise SystemExit(f'Required Kotlin source not found: {source}')
+          text = source.read_text(encoding='utf-8')
+          old = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer.kind}") },'
+          new = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer?.kind.orEmpty()}") },'
+          if old in text:
+              text = text.replace(old, new, 1)
+              source.write_text(text, encoding='utf-8')
+              print('Applied delegated-property smart-cast fix in ServerManager.kt.')
+          elif new in text:
+              print('ServerManager.kt already contains the smart-cast fix.')
+          else:
+              raise SystemExit('Expected ServerManager title expression not found; refusing an unsafe edit.')
+          PYTHON
+
       - name: Apply missing Compose layout import
         shell: bash
         run: |
