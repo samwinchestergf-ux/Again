@@ -101,10 +101,6 @@ jobs:
               print(f'Import already present in {source}; no change needed.')
           PYTHON
 
-      - name: Apply approved music player corrections
-        shell: bash
-        run: python3 ci_apply_music_player_fixes.py
-
       - name: Verify corrected UI source is present
         shell: bash
         run: |
