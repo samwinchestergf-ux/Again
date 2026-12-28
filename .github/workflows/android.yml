@@ -113,7 +113,7 @@ jobs:
               'Music two-column poster sizing': '((screenWidthDp - 36.dp) / 2f)' in media,
               'Movie/series hero extends behind global header': 'offset(y = -topBrandBarHeight)' in media,
               'Transparent status bar for movie/series pages': 'SYSTEM_UI_FLAG_IMMERSIVE_STICKY' in main and 'window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())' in main,
-              'Music queue scroll enabled': 'upcomingTracks.forEachIndexed' in music and 'verticalScroll(rememberScrollState())' in music,
+              'Music queue uses bounded LazyColumn and stable item keys': 'LazyColumn(' in music and 'Modifier.fillMaxWidth().height(246.dp)' in music and 'itemsIndexed(' in music and 'key = { _, track ->' in music,
               'Persistent favorite control': 'musicFavoriteKey' in music and 'putBoolean(favoriteKey, favorite)' in music,
               'Functional overflow menu': 'DropdownMenu(expanded = menuExpanded' in music,
               'Global header overlay z-index': '.zIndex(2f)' in main,
