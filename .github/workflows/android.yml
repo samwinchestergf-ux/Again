@@ -138,12 +138,21 @@ jobs:
           # padding inside the Daily Mix card plus the 10dp inter-card gap.
           music = media
           music_text = music.read_text(encoding='utf-8')
-          old_width = 'val posterWidth = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44).coerceAtLeast(240) / 2).dp'
-          new_width = 'val posterWidth = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 72).coerceAtLeast(240) / 2).dp'
-          if old_width in music_text:
-              music_text = music_text.replace(old_width, new_width, 1)
-          elif new_width not in music_text:
-              raise SystemExit('Could not locate MusicDiscoverContent posterWidth; refusing to guess.')
+          import re
+          start = music_text.find('private fun MusicDiscoverContent(')
+          end = music_text.find('@Composable\\ninternal fun MediaLibraryPage', start)
+          if start < 0 or end < 0:
+              raise SystemExit('Could not isolate MusicDiscoverContent in MediaLibraryPage.kt.')
+          section = music_text[start:end]
+          new_width = '    val posterWidth = ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 72).coerceAtLeast(240) / 2).dp'
+          if new_width not in section:
+              lines = section.splitlines()
+              candidates = [i for i, line in enumerate(lines) if 'posterWidth' in line and '=' in line]
+              if len(candidates) != 1:
+                  raise SystemExit(f'Expected one posterWidth declaration in MusicDiscoverContent; found {len(candidates)}.')
+              lines[candidates[0]] = new_width
+              section = '\\n'.join(lines)
+              music_text = music_text[:start] + section + music_text[end:]
           music.write_text(music_text, encoding='utf-8')
 
           # The global brand row must remain transparent and above the detail
