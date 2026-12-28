@@ -73,6 +73,11 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Apply PLEZY-inspired server management UI
+        shell: bash
+        run: |
+          python3 overrides/apply_server_management_reference.py
+
       - name: Fix delegated editingServer smart cast
         shell: bash
         run: |
