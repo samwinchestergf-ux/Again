@@ -134,25 +134,7 @@ jobs:
               raise SystemExit('Could not apply the hero container dimensions.')
           media.write_text(text, encoding='utf-8')
 
-          header = main.read_text(encoding='utf-8')
-          if 'import androidx.compose.ui.zIndex' not in header:
-              package_line = next((x for x in header.splitlines() if x.startswith('package ')), None)
-              if package_line is None:
-                  raise SystemExit('MainActivity package declaration missing.')
-              header = header.replace(package_line + '\n', package_line + '\nimport androidx.compose.ui.zIndex\n', 1)
-          if '.zIndex(1f)' not in header:
-              old = '''                    Modifier.fillMaxWidth()
-                        .background(Color.Transparent)
-                        .padding(horizontal = if (isMobileLayout) 14.dp else 10.dp, vertical = 5.dp),'''
-              new = '''                    Modifier.fillMaxWidth()
-                        .zIndex(1f)
-                        .background(Color.Transparent)
-                        .padding(horizontal = if (isMobileLayout) 14.dp else 10.dp, vertical = 5.dp),'''
-              if old not in header:
-                  raise SystemExit('Could not locate global transparent header modifier.')
-              header = header.replace(old, new, 1)
-          main.write_text(header, encoding='utf-8')
-          print('Movie/series backdrop and global header overlay patch verified.')
+          print('Movie/series detail wallpaper extension applied; existing global header layout left unchanged.')
           PYTHON
 
       - name: Set up Gradle 9.8.1
