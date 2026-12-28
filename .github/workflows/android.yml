@@ -209,6 +209,20 @@ jobs:
               print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
           PYTHON
 
+      - name: Package patched Artemis source ZIP
+        shell: bash
+        run: |
+          zip -qr Artemis_Build021_83_IMMERSIVE_DETAILS_SOURCE.zip . \
+            -x '.git/*' '.gradle/*' '**/build/*' 'Artemis_Build021_82_HEADER_OVERLAY_FIX_SOURCE.zip'
+
+      - name: Upload patched Artemis source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-Build021-83-Source
+          path: Artemis_Build021_83_IMMERSIVE_DETAILS_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
