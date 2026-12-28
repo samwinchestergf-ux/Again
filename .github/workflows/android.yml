@@ -109,9 +109,9 @@ jobs:
           media = Path('app/src/main/java/com/artemis/next/MediaLibraryPage.kt').read_text(encoding='utf-8')
           main = Path('app/src/main/java/com/artemis/next/MainActivity.kt').read_text(encoding='utf-8')
           checks = {
-              'Music two-column poster sizing': 'screenWidthDp - 72' in media,
+              'Music two-column poster sizing': '((screenWidthDp - 36.dp) / 2f)' in media,
               'Movie/series hero extends behind global header': 'heroTopExtension = topBrandBarHeight + statusBarHeight' in media,
-              'Transparent status bar for movie/series pages': 'android.graphics.Color.TRANSPARENT else bg.toArgb()' in main,
+              'Transparent status bar for movie/series pages': 'window.statusBarColor = android.graphics.Color.TRANSPARENT' in main,
               'Global header overlay z-index': '.zIndex(2f)' in main,
           }
           for label, ok in checks.items():
