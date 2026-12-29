@@ -786,3 +786,50 @@ if 'widthIn(max = 300.dp)' not in picker or '.padding(horizontal = 4.dp, vertica
 s = s[:picker_start] + picker + s[picker_end:]
 p.write_text(s, encoding="utf-8")
 print("Compacted Add Media Server picker: 300dp max width, shorter rows and smaller provider logos/text; all four options preserved.")
+
+
+# Correct the compact provider picker patch against the existing 340dp constraint.
+p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
+s = p.read_text(encoding="utf-8")
+s = s.replace("modifier = Modifier.widthIn(max = 340.dp)", "modifier = Modifier.widthIn(max = 300.dp)", 1)
+picker_start = s.find('if (showProviderPicker) {')
+picker_end = s.find('\n    if (showAdd) {', picker_start)
+if picker_start < 0 or picker_end < 0:
+    raise SystemExit("Cannot locate provider picker after prior UI transformations.")
+picker = s[picker_start:picker_end]
+picker = picker.replace('.padding(horizontal = 4.dp, vertical = 13.dp)', '.padding(horizontal = 4.dp, vertical = 7.dp)', 1)
+picker = picker.replace('Modifier.size(42.dp), contentScale = ContentScale.Fit)', 'Modifier.size(32.dp), contentScale = ContentScale.Fit)', 3)
+picker = picker.replace('Box(Modifier.size(42.dp).background(Color(0xFF3987E8)', 'Box(Modifier.size(32.dp).background(Color(0xFF3987E8)', 1)
+picker = picker.replace('modifier = Modifier.size(25.dp))', 'modifier = Modifier.size(20.dp))', 1)
+picker = picker.replace('Spacer(Modifier.width(14.dp))', 'Spacer(Modifier.width(11.dp))', 1)
+picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)', 'Text(provider, color = fg, style = MaterialTheme.typography.titleMedium)', 1)
+s = s[:picker_start] + picker + s[picker_end:]
+if 'widthIn(max = 300.dp)' not in picker or '.padding(horizontal = 4.dp, vertical = 7.dp)' not in picker:
+    raise SystemExit("Compact provider picker validation failed.")
+p.write_text(s, encoding="utf-8")
+print("Corrected compact provider picker against the existing dialog constraint.")
+
+# Reduce the server card's visual height while preserving its information and actions.
+s = p.read_text(encoding="utf-8")
+changes = [
+    ('Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)', 'Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)'),
+    ('Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center)', 'Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center)'),
+    ('Modifier.size(58.dp), contentScale = ContentScale.Fit)', 'Modifier.size(44.dp), contentScale = ContentScale.Fit)'),
+    ('Spacer(Modifier.height(8.dp))\n                            Text(server.name', 'Spacer(Modifier.height(4.dp))\n                            Text(server.name'),
+    ('Spacer(Modifier.height(4.dp))\n                                Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = .14f)', 'Spacer(Modifier.height(2.dp))\n                                Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = .14f)'),
+    ('modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)', 'modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)'),
+    ('Spacer(Modifier.height(5.dp))\n                            Text(serverUsers', 'Spacer(Modifier.height(3.dp))\n                            Text(serverUsers'),
+    ('Spacer(Modifier.height(8.dp))\n                            Text(serverLibrarySummaries', 'Spacer(Modifier.height(4.dp))\n                            Text(serverLibrarySummaries'),
+    ('style = MaterialTheme.typography.labelSmall, maxLines = 3)', 'style = MaterialTheme.typography.labelSmall, maxLines = 2)'),
+    ('Spacer(Modifier.height(5.dp))\n                            Text("${server.kind}', 'Spacer(Modifier.height(3.dp))\n                            Text("${server.kind}'),
+    ('Modifier.fillMaxWidth().heightIn(min = 220.dp).clickable {', 'Modifier.fillMaxWidth().heightIn(min = 170.dp).clickable {'),
+    ('Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 188.dp)', 'Modifier.fillMaxWidth().padding(10.dp).heightIn(min = 148.dp)'),
+    ('modifier = Modifier.size(38.dp))\n                            Spacer(Modifier.height(10.dp))', 'modifier = Modifier.size(30.dp))\n                            Spacer(Modifier.height(6.dp))')
+]
+for old, new in changes:
+    if old in s:
+        s = s.replace(old, new, 1)
+if 'padding(horizontal = 8.dp, vertical = 8.dp)' not in s or 'height(48.dp)' not in s or 'heightIn(min = 170.dp)' not in s:
+    raise SystemExit("Compact server card validation failed.")
+p.write_text(s, encoding="utf-8")
+print("Reduced server card height, logo size, padding and metadata spacing; preserved status, account, summary, version and all four actions.")
