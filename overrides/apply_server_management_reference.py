@@ -130,6 +130,8 @@ p.write_text(s, encoding="utf-8")
 # Server configuration screen: full-page form matching the supplied reference.
 p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
 s = p.read_text(encoding="utf-8")
+s = s.replace("import androidx.compose.foundation.clickable", "import androidx.compose.foundation.clickable\nimport androidx.compose.foundation.text.BasicTextField", 1)
+s = s.replace("import androidx.compose.ui.draw.shadow", "import androidx.compose.ui.draw.shadow\nimport androidx.compose.ui.draw.clip", 1)
 s = s.replace("import androidx.compose.ui.layout.ContentScale", """import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties""", 1)
