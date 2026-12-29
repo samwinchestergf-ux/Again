@@ -694,7 +694,7 @@ private fun ArtemisGlassBottomBar(
 ) {
     val navItems = listOf("Home", "Media", "TV", "Mais")
     val glass = if (dark) Color(0x991B1D21) else Color(0xBFF4F4F4)
-    val outline = accent.copy(alpha = 0.72f)
+    val outline = if (dark) Color(0xFF89929B) else Color(0xFF747C84)
     val inactive = if (dark) Color(0xFFE0E2E5) else Color(0xFF414449)
     Box(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
@@ -712,9 +712,9 @@ private fun ArtemisGlassBottomBar(
             navItems.forEach { label ->
                 val active = selected == label
                 val navIcon = when (label) {
-                    "Home" -> HomeArtemisIcon
-                    "Media" -> Icons.Default.Movie
-                    "TV" -> TelevisionArtemisIcon
+                    "Home" -> Icons.Default.Home
+                    "Media" -> Icons.Default.MovieCreation
+                    "TV" -> Icons.Default.Tv
                     else -> Icons.Default.Settings
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -745,7 +745,7 @@ m = m[:nav_start] + nav + m[nav_end:]
 if '"Media" -> Icons.Default.Movie' not in nav or 'else -> Icons.Default.Settings' not in nav:
     raise SystemExit("Bottom navigation icon validation failed: expected Movie and Settings icons.")
 main.write_text(m, encoding="utf-8")
-print("Applied approved glass bottom navigation with Home, original three-poster Media icon, TV, and Menu; no build label.")
+print("Applied neutral glass bottom navigation with filled Home, MovieCreation clapboard, TV and Settings icons.")
 
 
 # Ensure imports required by the approved glass navigation and TMDB settings page.
