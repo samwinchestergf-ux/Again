@@ -679,7 +679,7 @@ print("Added monochrome TMDB metadata settings page, local preferences, API key 
 
 
 # Apply the approved Artemis bottom navigation design.
-# Keep the original three-poster MediaStackArtemisIcon and use it in the glass bar.
+# Use the approved compact icon-and-label glass navigation.
 main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
 m = main.read_text(encoding="utf-8")
 nav_start = m.find("@Composable\nprivate fun ArtemisGlassBottomBar(")
@@ -701,11 +701,11 @@ private fun ArtemisGlassBottomBar(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.fillMaxWidth().height(68.dp)
+            Modifier.fillMaxWidth().height(72.dp)
                 .clip(RoundedCornerShape(38.dp))
                 .background(glass)
                 .then(Modifier.border(androidx.compose.foundation.BorderStroke(1.5.dp, outline), RoundedCornerShape(38.dp)))
-                .padding(horizontal = 7.dp, vertical = 5.dp),
+                .padding(horizontal = 7.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -720,15 +720,15 @@ private fun ArtemisGlassBottomBar(
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(
                         Modifier.fillMaxSize().clip(RoundedCornerShape(30.dp))
-                            .background(if (active) Color(0xFF243341) else Color.Transparent)
+                            .background(if (active) Color(0xFF34414A) else Color.Transparent)
                             .clickable { onSelect(label) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(navIcon, contentDescription = label, tint = Color.White,
-                            modifier = Modifier.size(if (active) 40.dp else 38.dp))
-                        Spacer(Modifier.height(3.dp))
-                        Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.size(if (active) 30.dp else 27.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     }
                     if (label == "Mais") DropdownMenu(expanded = showMore, onDismissRequest = { onSelect("Mais") }) {
