@@ -108,3 +108,20 @@ if 'Ainda não tens servidores' in s or legacy_header in s:
     raise SystemExit("Legacy empty state or duplicate Add action remains.")
 p.write_text(s, encoding="utf-8")
 print("Applied isolated Add Media Server card change: legacy empty state removed; two-column grid and integrated Add card always visible.")
+
+# Constrain the whole provider picker dialog, not only its inner content.
+# Compose AlertDialog otherwise keeps its wider default window on phones.
+picker_anchor = '''    if (showProviderPicker) {
+        AlertDialog(
+            onDismissRequest = { showProviderPicker = false },'''
+picker_replacement = '''    if (showProviderPicker) {
+        AlertDialog(
+            modifier = Modifier.widthIn(max = 340.dp),
+            onDismissRequest = { showProviderPicker = false },'''
+if picker_anchor not in s:
+    raise SystemExit("Provider picker AlertDialog anchor not found.")
+s = s.replace(picker_anchor, picker_replacement, 1)
+if 'modifier = Modifier.widthIn(max = 340.dp)' not in s:
+    raise SystemExit("Provider picker dialog width constraint was not applied.")
+p.write_text(s, encoding="utf-8")
+
