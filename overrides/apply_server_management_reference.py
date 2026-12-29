@@ -890,59 +890,22 @@ print("Verified and deduplicated provider picker AlertDialog width modifier.")
 # --- Artemis Media layout A/B/C settings selector ---
 from pathlib import Path as _ArtemisPath
 
-_media_main = _ArtemisPath("app/src/main/java/com/artemis/next/MainActivity.kt")
-if _media_main.is_file():
-    _media_text = _media_main.read_text(encoding="utf-8")
-    _old_setting = '"Layout das bibliotecas" to libraryLayoutLabel, '
-    _media_text = _media_text.replace(_old_setting, '', 1)
-    _old_setting2 = '"Layout das bibliotecas" to libraryLayoutLabel,'
-    _media_text = _media_text.replace(_old_setting2, '', 1)
-
-    _appearance_anchor = 'if (section == "Aparência") {\n                item { AccentColorSetting(prefs, fg, muted, surface, accent, onAccent) }'
-    _selector_block = '''if (section == "Aparência") {
-                item {
+_media_main = _ArtemisPath('app/src/main/java/com/artemis/next/MainActivity.kt')
+if not _media_main.is_file():
+    raise SystemExit('Required MainActivity.kt not found')
+_media_text = _media_main.read_text(encoding='utf-8')
+_media_text = _media_text.replace('"Layout das bibliotecas" to libraryLayoutLabel, ', '', 1)
+_anchor = '                item { AccentColorSetting(prefs, fg, muted, surface, accent, onAccent) }'
+_block = '''                item {
                     val selectedMediaLayout = prefs.getString("media_hub_layout", "B") ?: "B"
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = surface),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text("Layout da página Media", color = fg, fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.titleMedium)
-                            Text("Escolhe como as bibliotecas são apresentadas.", color = muted,
-                                style = MaterialTheme.typography.bodySmall)
-                            listOf(
-                                Triple("A", "Categorias em faixas", "Lista horizontal por categoria"),
-                                Triple("B", "Grelha de ícones", "Cartões em duas colunas"),
-                                Triple("C", "Abas superiores", "Navegação por separadores")
-                            ).forEach { (key, label, detail) ->
+                    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Layout da página Media", color = fg, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                            Text("Escolhe como as bibliotecas são apresentadas.", color = muted, style = MaterialTheme.typography.bodySmall)
+                            listOf(Triple("A", "Categorias em faixas", "Lista horizontal por categoria"), Triple("B", "Grelha de ícones", "Cartões em duas colunas"), Triple("C", "Abas superiores", "Navegação por separadores")).forEach { (key, label, detail) ->
                                 val isSelected = selectedMediaLayout == key
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isSelected) fg.copy(alpha = 0.09f) else Color.Transparent)
-                                        .clickable {
-                                            prefs.edit().putString("media_hub_layout", key).apply()
-                                            settingsRefresh++
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = {
-                                            prefs.edit().putString("media_hub_layout", key).apply()
-                                            settingsRefresh++
-                                        },
-                                        colors = RadioButtonDefaults.colors(
-                                            selectedColor = fg,
-                                            unselectedColor = muted
-                                        )
-                                    )
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (isSelected) fg.copy(alpha = 0.09f) else Color.Transparent).clickable { prefs.edit().putString("media_hub_layout", key).apply(); settingsRefresh++ }.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = isSelected, onClick = { prefs.edit().putString("media_hub_layout", key).apply(); settingsRefresh++ }, colors = RadioButtonDefaults.colors(selectedColor = fg, unselectedColor = muted))
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text("Opção $key · $label", color = fg, fontWeight = FontWeight.Medium)
@@ -954,27 +917,11 @@ if _media_main.is_file():
                         }
                     }
                 }
-                item { AccentColorSetting(prefs, fg, muted, surface, accent, onAccent) }'''
-    if _appearance_anchor in _media_text:
-        _media_text = _media_text.replace(_appearance_anchor, _selector_block, 1)
-    elif 'Layout da página Media' not in _media_text:
-        raise SystemExit("Media layout selector insertion anchor not found in MainActivity.kt")
-
-    # The former hidden dialog is no longer needed; remove its state and dialog block.
-    _media_text = _media_text.replace('    var showLibraryLayoutDialog by remember { mutableStateOf(false) }\n', '', 1)
-    _media_text = _media_text.replace('''                        else if (section == "Aparência" && title == "Layout das bibliotecas") {
-                            showLibraryLayoutDialog = true
-                        }
-''', '', 1)
-    _dialog_start = '                if (section == "Aparência" && title == "Layout das bibliotecas" && showLibraryLayoutDialog) {'
-    if _dialog_start in _media_text:
-        _start = _media_text.index(_dialog_start)
-        _end_marker = '\n                }\n            }\n            item { Text("As opções com interruptor'
-        _end = _media_text.find(_end_marker, _start)
-        if _end < 0:
-            raise SystemExit("Could not safely locate obsolete media layout dialog block")
-        _media_text = _media_text[:_start] + _media_text[_end+len('\n                }'):]
-    _media_main.write_text(_media_text, encoding="utf-8")
-    print("Applied visible A/B/C selector in Settings > Appearance.")
-else:
-    raise SystemExit(f"Required source missing: {_media_main}")
+                item { AccentColorSetting(prefs, fg, muted, surface, accent, onAccent) }
+'''
+if _anchor not in _media_text and 'Layout da página Media' not in _media_text:
+    raise SystemExit('Media layout selector insertion anchor not found in MainActivity.kt')
+if _anchor in _media_text:
+    _media_text = _media_text.replace(_anchor, _block, 1)
+_media_main.write_text(_media_text, encoding='utf-8')
+print('Applied visible A/B/C selector in Settings > Appearance.')
