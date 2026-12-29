@@ -30,11 +30,25 @@ jobs:
           if (workspace / 'settings.gradle.kts').is_file() and (workspace / 'app').is_dir():
               print('Android project found at repository root.')
           else:
+              import re
               archives = sorted(p for p in workspace.glob('*')
                                 if p.is_file() and p.name.lower().endswith('.zip')
                                 and 'source' in p.name.lower())
-              if len(archives) != 1:
-                  raise SystemExit(f'Expected exactly one SOURCE ZIP in repository root; found {len(archives)}.')
+              if not archives:
+                  raise SystemExit('No SOURCE ZIP found in repository root.')
+              if len(archives) > 1:
+                  def build_number(path):
+                      match = re.search(r'Build(\\d+)', path.name, re.IGNORECASE)
+                      return int(match.group(1)) if match else -1
+                  ranked = sorted(((build_number(p), p) for p in archives),
+                                  key=lambda item: (item[0], item[1].name))
+                  highest = ranked[-1][0]
+                  winners = [p for number, p in ranked if number == highest]
+                  if highest < 0 or len(winners) != 1:
+                      names = ', '.join(p.name for p in archives)
+                      raise SystemExit('Multiple SOURCE ZIPs found and latest Build number is ambiguous: ' + names)
+                  archives = winners
+                  print('Multiple SOURCE ZIPs found; selecting highest build number: ' + archives[0].name)
 
               unpack = Path(os.environ['RUNNER_TEMP']) / 'artemis-source'
               shutil.rmtree(unpack, ignore_errors=True)
