@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
@@ -871,7 +872,7 @@ dialog_start = picker.find("AlertDialog(")
 if dialog_start < 0:
     raise SystemExit("Provider picker AlertDialog is missing.")
 dialog = picker[dialog_start:]
-modifier_re = re.compile(r"(?m)^(\\s*)modifier\\s*=\\s*Modifier\\.widthIn\\(max\\s*=\\s*\\d+\\.dp\\),\\s*\\n")
+modifier_re = re.compile(r"(?m)^(\s*)modifier\s*=\s*Modifier\.widthIn\(max\s*=\s*\d+\.dp\),\s*\n")
 matches = list(modifier_re.finditer(dialog))
 if len(matches) > 1:
     first_end = matches[0].end()
