@@ -12,6 +12,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Upload Artemis source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-source-code
+          path: Artemis_Build330_MORE_DIRECT_SETTINGS_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
