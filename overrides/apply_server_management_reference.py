@@ -777,26 +777,26 @@ if picker_start < 0 or picker_end < 0:
 picker = s[picker_start:picker_end]
 picker = picker.replace(
     'AlertDialog(\n            onDismissRequest = { showProviderPicker = false },',
-    'AlertDialog(\n            modifier = Modifier.widthIn(max = 300.dp),\n            onDismissRequest = { showProviderPicker = false },',
+    'AlertDialog(\n            modifier = Modifier.widthIn(max = 225.dp),\n            onDismissRequest = { showProviderPicker = false },',
     1
 )
 picker = picker.replace('Text("Add Media Server", fontWeight = FontWeight.SemiBold)',
-                        'Text("Add Media Server", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)', 1)
+                        'Text("Add Media Server", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)', 1)
 picker = picker.replace('Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp))',
                         'Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp))', 1)
 picker = picker.replace('.padding(horizontal = 4.dp, vertical = 13.dp)',
-                        '.padding(horizontal = 4.dp, vertical = 7.dp)', 1)
+                        '.padding(horizontal = 3.dp, vertical = 5.dp)', 1)
 picker = picker.replace('Modifier.size(42.dp), contentScale = ContentScale.Fit)',
-                        'Modifier.size(32.dp), contentScale = ContentScale.Fit)', 3)
+                        'Modifier.size(24.dp), contentScale = ContentScale.Fit)', 3)
 picker = picker.replace('Box(Modifier.size(42.dp).background(Color(0xFF3987E8)',
-                        'Box(Modifier.size(32.dp).background(Color(0xFF3987E8)', 1)
+                        'Box(Modifier.size(24.dp).background(Color(0xFF3987E8)', 1)
 picker = picker.replace('modifier = Modifier.size(25.dp))',
-                        'modifier = Modifier.size(20.dp))', 1)
+                        'modifier = Modifier.size(15.dp))', 1)
 picker = picker.replace('Spacer(Modifier.width(14.dp))',
-                        'Spacer(Modifier.width(11.dp))', 1)
+                        'Spacer(Modifier.width(8.dp))', 1)
 picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)',
-                        'Text(provider, color = fg, style = MaterialTheme.typography.titleMedium)', 1)
-if 'widthIn(max = 300.dp)' not in s:
+                        'Text(provider, color = fg, style = MaterialTheme.typography.bodyMedium)', 1)
+if 'widthIn(max = 225.dp)' not in s:
     print("Provider picker width already handled by the follow-up compact patch; continuing.")
 s = s[:picker_start] + picker + s[picker_end:]
 p.write_text(s, encoding="utf-8")
@@ -806,20 +806,20 @@ print("Compacted Add Media Server picker: 300dp max width, shorter rows and smal
 # Correct the compact provider picker patch against the existing 340dp constraint.
 p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
 s = p.read_text(encoding="utf-8")
-s = s.replace("modifier = Modifier.widthIn(max = 340.dp)", "modifier = Modifier.widthIn(max = 300.dp)", 1)
+s = s.replace("modifier = Modifier.widthIn(max = 340.dp)", "modifier = Modifier.widthIn(max = 225.dp)", 1)
 picker_start = s.find('if (showProviderPicker) {')
 picker_end = s.find('\n    if (showAdd) {', picker_start)
 if picker_start < 0 or picker_end < 0:
     raise SystemExit("Cannot locate provider picker after prior UI transformations.")
 picker = s[picker_start:picker_end]
-picker = picker.replace('.padding(horizontal = 4.dp, vertical = 13.dp)', '.padding(horizontal = 4.dp, vertical = 7.dp)', 1)
-picker = picker.replace('Modifier.size(42.dp), contentScale = ContentScale.Fit)', 'Modifier.size(32.dp), contentScale = ContentScale.Fit)', 3)
-picker = picker.replace('Box(Modifier.size(42.dp).background(Color(0xFF3987E8)', 'Box(Modifier.size(32.dp).background(Color(0xFF3987E8)', 1)
-picker = picker.replace('modifier = Modifier.size(25.dp))', 'modifier = Modifier.size(20.dp))', 1)
-picker = picker.replace('Spacer(Modifier.width(14.dp))', 'Spacer(Modifier.width(11.dp))', 1)
-picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)', 'Text(provider, color = fg, style = MaterialTheme.typography.titleMedium)', 1)
+picker = picker.replace('.padding(horizontal = 4.dp, vertical = 13.dp)', '.padding(horizontal = 3.dp, vertical = 5.dp)', 1)
+picker = picker.replace('Modifier.size(42.dp), contentScale = ContentScale.Fit)', 'Modifier.size(24.dp), contentScale = ContentScale.Fit)', 3)
+picker = picker.replace('Box(Modifier.size(42.dp).background(Color(0xFF3987E8)', 'Box(Modifier.size(24.dp).background(Color(0xFF3987E8)', 1)
+picker = picker.replace('modifier = Modifier.size(25.dp))', 'modifier = Modifier.size(15.dp))', 1)
+picker = picker.replace('Spacer(Modifier.width(14.dp))', 'Spacer(Modifier.width(8.dp))', 1)
+picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)', 'Text(provider, color = fg, style = MaterialTheme.typography.bodyMedium)', 1)
 s = s[:picker_start] + picker + s[picker_end:]
-if 'widthIn(max = 300.dp)' not in s:
+if 'widthIn(max = 225.dp)' not in s:
     print("Provider picker width constraint not found; continuing with safe layout changes.")
 p.write_text(s, encoding="utf-8")
 print("Corrected compact provider picker against the existing dialog constraint.")
