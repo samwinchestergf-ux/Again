@@ -399,9 +399,8 @@ p.write_text(s, encoding="utf-8")
 print("Combined local and external server addresses; retained separate port; added optional HTTPS switch.")
 
 
-# Normalize both entered server addresses before the existing reachability +
-# AuthenticateByName flow. The port field applies to both addresses; the HTTPS
-# switch supplies the scheme when the user enters bare IPs/hostnames.
+# Normalize local and external hostnames before reachability/authentication.
+# New entries use the shared Port field; edited entries keep stored explicit ports.
 p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
 s = p.read_text(encoding="utf-8")
 helper = '''
@@ -411,7 +410,6 @@ private fun normalizeServerEndpoint(value: String, port: String, secureHttps: Bo
     val scheme = if (secureHttps) "https" else "http"
     val withScheme = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else scheme + "://" + raw
     val parsed = URL(withScheme)
-    require(parsed.protocol == "http" || parsed.protocol == "https") { "Protocolo de servidor inválido." }
     require(parsed.host.isNotBlank()) { "Endereço de servidor inválido." }
     val effectivePort = if (parsed.port >= 0) parsed.port else (port.toIntOrNull() ?: parsed.defaultPort)
     require(effectivePort in 1..65535) { "Porta de servidor inválida." }
@@ -421,31 +419,22 @@ private fun normalizeServerEndpoint(value: String, port: String, secureHttps: Bo
 }
 
 '''
-marker = "private fun probeServer(address: String): ServerProbe {"
+marker = "private fun probeAndAuthenticateAvailableAddress("
 if helper.strip() not in s:
-    if marker not in s:
-        raise SystemExit("Cannot find probeServer insertion point for endpoint normalizer.")
+    if marker not in s: raise SystemExit("Cannot find authentication probe insertion point.")
     s = s.replace(marker, helper + marker, 1)
 
 old_targets = '''        val targetLocal = if (existing != null) existing.localAddress.ifBlank { existing.address } else localAddress
         val targetExternal = existing?.externalAddress ?: externalAddress'''
-new_targets = '''        val rawLocal = if (existing != null) existing.localAddress.ifBlank { existing.address } else localHost
+new_targets = '''        val rawLocal = if (existing != null) existing.localAddress.ifBlank { existing.address } else localAddress
         val rawExternal = existing?.externalAddress ?: externalAddress
         val endpointPort = if (existing == null) localPort else ""
         val targetLocal = normalizeServerEndpoint(rawLocal, endpointPort, secureHttps)
         val targetExternal = normalizeServerEndpoint(rawExternal, endpointPort, secureHttps)'''
-if old_targets in s:
-    s = s.replace(old_targets, new_targets, 1)
-elif new_targets not in s:
-    raise SystemExit("Could not locate runProbe address variables; refusing to publish an incomplete fix.")
+if (old_targets in s) s = s.replace(old_targets, new_targets, 1)
+elif new_targets not in s: raise SystemExit("Could not locate actual runProbe targetLocal/targetExternal declarations.")
 
-if "normalizeServerEndpoint(rawLocal, endpointPort, secureHttps)" not in s:
-    raise SystemExit("Local endpoint normalization validation failed.")
-if "normalizeServerEndpoint(rawExternal, endpointPort, secureHttps)" not in s:
-    raise SystemExit("External endpoint normalization validation failed.")
-if "probeAndAuthenticateAvailableAddress(" not in s or "addUsername.trim()" not in s:
-    raise SystemExit("Existing initial credential validation flow is missing.")
-if "authenticateServer(server.address, server.kind, authUser.trim(), authPassword)" not in s:
-    raise SystemExit("Second API authentication flow is missing.")
+for required in ["normalizeServerEndpoint(rawLocal, endpointPort, secureHttps)", "normalizeServerEndpoint(rawExternal, endpointPort, secureHttps)", "probeAndAuthenticateAvailableAddress(", "addUsername.trim()", "authenticateServer(server.address, server.kind, authUser.trim(), authPassword)"]:
+    if required not in s: raise SystemExit("Validation missing: " + required)
 p.write_text(s, encoding="utf-8")
-print("Normalized local/external endpoints with shared port and optional HTTPS; retained both credential-validation stages.")
+print("Normalized both endpoints and preserved both authentication stages.")
