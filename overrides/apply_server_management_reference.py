@@ -61,6 +61,20 @@ if 'widthIn(max = 340.dp)' not in s:
 p.write_text(s, encoding="utf-8")
 print("Applied Artemis server-management reference refinements.")
 
+
+# The ZIP still contains the legacy empty-state branch around the grid.
+# Make the grid unconditional so its integrated Add Media Server card is visible
+# even when there are no configured servers, and remove the duplicate header action.
+legacy_condition = "if (servers.isEmpty()) {"
+if legacy_condition not in s:
+    raise SystemExit("Expected legacy empty-state condition not found.")
+s = s.replace(legacy_condition, "if (false && servers.isEmpty()) {", 1)
+legacy_header = '            FilledTonalButton(onClick = { editingServer = null; showProviderPicker = true; error = null }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Adicionar") }'
+if legacy_header not in s:
+    raise SystemExit("Expected duplicate header Add button not found.")
+s = s.replace(legacy_header, "", 1)
+p.write_text(s, encoding="utf-8")
+
 # Fail the build if the installed server screen can still render the legacy empty-state card.
 required_grid = "LazyVerticalGrid("
 required_add_card = 'item(key = "add-server-card")'
