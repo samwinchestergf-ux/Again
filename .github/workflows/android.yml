@@ -87,6 +87,25 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Inspect More and Settings navigation source
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          needles = ('Gestão e ferramentas do Artemis', 'Definições', 'Mais')
+          for path in Path('app/src/main/java').rglob('*.kt'):
+              lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+              hits = [i for i, line in enumerate(lines) if any(n in line for n in needles)]
+              if hits:
+                  print('\\n===== ' + str(path) + ' =====')
+                  shown = set()
+                  for i in hits:
+                      for j in range(max(0, i-8), min(len(lines), i+16)):
+                          if j not in shown:
+                              print(f'{j+1}: {lines[j]}')
+                              shown.add(j)
+          PYTHON
+
       - name: Apply PLEZY-inspired server management UI
         shell: bash
         run: |
