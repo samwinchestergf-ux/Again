@@ -463,3 +463,201 @@ for token in required:
         raise SystemExit("Endpoint patch validation missing: " + token)
 p.write_text(s, encoding="utf-8")
 print("Normalized local/external endpoints before reachability and authentication; preserved the existing two-stage authentication flow.")
+
+
+# Add the approved monochrome TMDB metadata settings page to Artemis.
+main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
+m = main.read_text(encoding="utf-8")
+before = m
+
+section_anchor = '        SettingSection("Biblioteca", Icons.Default.VideoLibrary, "Catálogos, metadados e sincronização."),'
+if section_anchor not in m:
+    raise SystemExit("Could not locate settings section list for metadata page.")
+m = m.replace(section_anchor, section_anchor + '\n        SettingSection("Metadados e Artwork", Icons.Default.Image, ""),', 1)
+
+description_anchor = '                Text(selected.description, color = muted, style = MaterialTheme.typography.bodySmall)'
+if description_anchor not in m:
+    raise SystemExit("Could not locate settings heading description.")
+m = m.replace(description_anchor, '                if (selected.description.isNotBlank()) Text(selected.description, color = muted, style = MaterialTheme.typography.bodySmall)', 1)
+
+options_anchor = '            "Biblioteca" -> listOf("Sincronização automática"'
+if options_anchor not in m:
+    raise SystemExit("Could not locate settings options map.")
+m = m.replace(options_anchor, '            "Metadados e Artwork" -> emptyList()\n' + options_anchor, 1)
+
+lazy_anchor = '            if (section == "Servidores") item { PrimaryMediaServerSetting(context, fg, muted, surface) }'
+if lazy_anchor not in m:
+    raise SystemExit("Could not locate settings LazyColumn insertion point.")
+m = m.replace(lazy_anchor, lazy_anchor + '\n            if (section == "Metadados e Artwork") item { MetadataArtworkSettings(prefs, fg, muted, surface, context) }', 1)
+
+component_marker = '@Composable\nprivate fun SettingSwitch('
+if component_marker not in m:
+    raise SystemExit("Could not locate Settings composable insertion point.")
+
+component = r'''
+@Composable
+private fun MetadataArtworkSettings(
+    prefs: android.content.SharedPreferences,
+    fg: Color,
+    muted: Color,
+    surface: Color,
+    context: android.content.Context
+) {
+    val scope = rememberCoroutineScope()
+    var apiKey by remember { mutableStateOf(prefs.getString("tmdb_api_key", "") ?: "") }
+    var keyVisible by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf(prefs.getString("tmdb_language", "pt-PT") ?: "pt-PT") }
+    var region by remember { mutableStateOf(prefs.getString("tmdb_region", "PT") ?: "PT") }
+    var autoUpdate by remember { mutableStateOf(prefs.getBoolean("tmdb_auto_update", true)) }
+    var languageMenu by remember { mutableStateOf(false) }
+    var regionMenu by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(if (apiKey.isBlank()) "Não configurado" else "Chave guardada — ligação por testar") }
+    var testing by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = surface),
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.28f))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Surface(shape = RoundedCornerShape(16.dp), color = muted.copy(alpha = 0.12f)) {
+                    Icon(Icons.Default.Storage, null, tint = fg, modifier = Modifier.padding(16.dp).size(34.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("The Movie Database (TMDB)", color = fg, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Surface(shape = RoundedCornerShape(50), color = muted.copy(alpha = 0.14f)) {
+                        Text(status, color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    }
+                }
+            }
+            Text("Usa a tua chave API para obter cartazes, sinopses, elenco e imagens de fundo.", color = muted, style = MaterialTheme.typography.bodyMedium)
+            Text("API Key", color = fg, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Introduzir chave API") },
+                visualTransformation = if (keyVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { keyVisible = !keyVisible }) {
+                        Icon(if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, contentDescription = if (keyVisible) "Ocultar chave" else "Mostrar chave", tint = fg)
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = muted, unfocusedBorderColor = muted.copy(alpha = 0.65f),
+                    focusedLabelColor = fg, unfocusedLabelColor = muted,
+                    focusedTextColor = fg, unfocusedTextColor = fg, cursorColor = fg
+                )
+            )
+            TextButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.themoviedb.org/settings/api"))) }
+            }) {
+                Icon(Icons.Default.OpenInNew, null, tint = fg)
+                Spacer(Modifier.width(8.dp))
+                Text("Obter chave API", color = fg)
+            }
+            Button(
+                onClick = {
+                    prefs.edit().putString("tmdb_api_key", apiKey.trim())
+                        .putString("tmdb_language", language).putString("tmdb_region", region)
+                        .putBoolean("tmdb_auto_update", autoUpdate).apply()
+                    if (apiKey.isBlank()) {
+                        status = "Não configurado"
+                    } else {
+                        testing = true
+                        status = "A testar ligação…"
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val url = java.net.URL("https://api.themoviedb.org/3/configuration?api_key=" + java.net.URLEncoder.encode(apiKey.trim(), "UTF-8"))
+                                    val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+                                        requestMethod = "GET"
+                                        connectTimeout = 10000
+                                        readTimeout = 10000
+                                    }
+                                    try { connection.responseCode } finally { connection.disconnect() }
+                                }
+                            }
+                            testing = false
+                            status = if (result.getOrNull() == 200) "Ligação estabelecida" else "Falha na ligação — verifica a chave API"
+                        }
+                    }
+                },
+                enabled = !testing,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = muted.copy(alpha = 0.88f), contentColor = Color(0xFF101214)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                if (testing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color(0xFF101214))
+                else Icon(Icons.Default.Link, null)
+                Spacer(Modifier.width(10.dp))
+                Text("Guardar e testar ligação", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = surface),
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.28f))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Settings, null, tint = fg, modifier = Modifier.size(26.dp))
+                Text("Preferências de metadados", color = fg, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Box {
+                Row(Modifier.fillMaxWidth().clickable { languageMenu = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Idioma dos metadados", color = fg, modifier = Modifier.weight(1f))
+                    Text(if (language == "pt-PT") "Português" else if (language == "en-US") "English" else "Español", color = fg)
+                    Icon(Icons.Default.ExpandMore, null, tint = muted)
+                }
+                DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) {
+                    listOf("pt-PT" to "Português", "en-US" to "English", "es-ES" to "Español").forEach { (code, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { language = code; languageMenu = false; prefs.edit().putString("tmdb_language", code).apply() })
+                    }
+                }
+            }
+            HorizontalDivider(color = muted.copy(alpha = 0.25f))
+            Box {
+                Row(Modifier.fillMaxWidth().clickable { regionMenu = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Região", color = fg, modifier = Modifier.weight(1f))
+                    Text(if (region == "PT") "Portugal" else if (region == "US") "Estados Unidos" else "Reino Unido", color = fg)
+                    Icon(Icons.Default.ExpandMore, null, tint = muted)
+                }
+                DropdownMenu(expanded = regionMenu, onDismissRequest = { regionMenu = false }) {
+                    listOf("PT" to "Portugal", "US" to "Estados Unidos", "GB" to "Reino Unido").forEach { (code, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = { region = code; regionMenu = false; prefs.edit().putString("tmdb_region", code).apply() })
+                    }
+                }
+            }
+            HorizontalDivider(color = muted.copy(alpha = 0.25f))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Atualizar automaticamente", color = fg, modifier = Modifier.weight(1f))
+                Switch(checked = autoUpdate, onCheckedChange = {
+                    autoUpdate = it
+                    prefs.edit().putBoolean("tmdb_auto_update", it).apply()
+                })
+            }
+            HorizontalDivider(color = muted.copy(alpha = 0.25f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Info, null, tint = muted)
+                Text("Os metadados do servidor têm prioridade quando disponíveis.", color = muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+'''
+m = m.replace(component_marker, component + component_marker, 1)
+if m == before:
+    raise SystemExit("Metadata page patch made no changes.")
+for token in ['SettingSection("Metadados e Artwork"', 'MetadataArtworkSettings(prefs', 'Guardar e testar ligação', 'tmdb_api_key']:
+    if token not in m:
+        raise SystemExit("Metadata page validation missing: " + token)
+main.write_text(m, encoding="utf-8")
+print("Added monochrome TMDB metadata settings page, local preferences, API key validation, language/region selectors, and auto-update setting.")
