@@ -61,7 +61,7 @@ if 'widthIn(max = 340.dp)' not in s:
 p.write_text(s, encoding="utf-8")
 print("Applied Artemis server-management reference refinements.")
 
-// Fail the build if the installed server screen can still render the legacy empty-state card.
+# Fail the build if the installed server screen can still render the legacy empty-state card.
 required_grid = "LazyVerticalGrid("
 required_add_card = 'item(key = "add-server-card")'
 legacy_empty_state = 'if (servers.isEmpty())'
