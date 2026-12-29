@@ -188,8 +188,25 @@ s=s.replace('''                    existing?.isPrimary ?: servers.isEmpty())''',
 
 # Add reusable top-level composables; local composables inside the dialog lambda
 # are not reliably recognized by the Compose compiler.
-imports_end = s.index("\n\n", s.index("import "))
-s = s[:imports_end + 2] + "@Composable\nprivate fun ArtemisServerArtemisServerConfigRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {\n    Row(\n        Modifier.fillMaxWidth().heightIn(min = 66.dp).background(Color(0xFF1B1F2B), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),\n        verticalAlignment = Alignment.CenterVertically\n    ) {\n        Text(label, color = Color.White, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.titleMedium)\n        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)\n    }\n}\n\n@Composable\nprivate fun ArtemisServerArtemisServerSectionTitle(value: String) {\n    Text(value, color = Color(0xFF9299A8), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)\n}\n\n" + s[imports_end + 2:]
+composable_anchor = s.index("@Composable")
+helpers = """@Composable
+private fun ArtemisServerConfigRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 66.dp).background(Color(0xFF1B1F2B), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Color.White, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+@Composable
+private fun ArtemisServerSectionTitle(value: String) {
+    Text(value, color = Color(0xFF9299A8), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+}
+
+"""
+s = s[:composable_anchor] + helpers + s[composable_anchor:]
 
 start = s.index("    if (showAdd) {")
 end = s.index("\n\n    selected?.let { server ->", start)
@@ -297,6 +314,7 @@ new_block = r'''    if (showAdd) {
             }
         }
     }'''
+new_block = new_block.replace("ConfigRow(", "ArtemisServerConfigRow(").replace("SectionTitle(", "ArtemisServerSectionTitle(")
 s = s[:start] + new_block + s[end:]
 if 'DialogProperties(usePlatformDefaultWidth = false' not in s or 'Playback Settings' not in s or 'Network Settings' not in s:
     raise SystemExit("Server configuration screen replacement did not validate.")
