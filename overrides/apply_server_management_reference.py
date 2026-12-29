@@ -185,7 +185,7 @@ s=s.replace('''                    existing?.isPrimary ?: servers.isEmpty())''',
 '''                    existing?.isPrimary ?: servers.isEmpty(), playbackMethod, reverseProxy.trim(), disableProxy)''',1)
 
 start = s.index("    if (showAdd) {")
-end = s.index("\\n\\n    selected?.let { server ->", start)
+end = s.index("\n\n    selected?.let { server ->", start)
 new_block = r'''    if (showAdd) {
         Dialog(
             onDismissRequest = { if (!busy) { showAdd = false; editingServer = null } },
@@ -309,3 +309,89 @@ if 'DialogProperties(usePlatformDefaultWidth = false' not in s or 'Playback Sett
     raise SystemExit("Server configuration screen replacement did not validate.")
 p.write_text(s, encoding="utf-8")
 print("Applied server configuration form layout and persisted playback/network preferences.")
+
+
+# Consolidate local + external server addresses into one comma-separated field,
+# and replace the protocol picker with an optional Secure (HTTPS) switch.
+s = p.read_text(encoding="utf-8")
+s = s.replace('''    var localProtocol by remember { mutableStateOf("http") }
+    var localHost by remember { mutableStateOf("") }
+    var localPort by remember { mutableStateOf("8096") }''',
+'''    var serverAddressInput by remember { mutableStateOf("") }
+    var localHost by remember { mutableStateOf("") }
+    var localPort by remember { mutableStateOf("8096") }
+    var secureHttps by remember { mutableStateOf(false) }''', 1)
+s = s.replace('''    var protocolMenuExpanded by remember { mutableStateOf(false) }
+''', "", 1)
+s = s.replace('''                                localProtocol = "http"
+                                localHost = ""
+                                localPort = if (provider == "Emby") "8096" else if (provider == "Jellyfin") "8096" else "32400"''',
+'''                                serverAddressInput = ""
+                                localHost = ""
+                                secureHttps = false
+                                localPort = if (provider == "Emby") "8096" else if (provider == "Jellyfin") "8096" else "32400"''', 1)
+s = s.replace('''runCatching { val parsed = URL(server.localAddress.ifBlank { server.address }); localProtocol = parsed.protocol; localHost = parsed.host; localPort = if (parsed.port > 0) parsed.port.toString() else if (parsed.protocol == "https") "443" else "8096" }; playbackMethod''',
+'''runCatching { val parsed = URL(server.localAddress.ifBlank { server.address }); localHost = parsed.host; secureHttps = parsed.protocol.equals("https", true); localPort = if (parsed.port > 0) parsed.port.toString() else if (secureHttps) "443" else "8096" }; serverAddressInput = listOf(localHost, server.externalAddress).filter { it.isNotBlank() }.joinToString(", "); playbackMethod''', 1)
+
+s = s.replace('''val composedLocal = if (localHost.isNotBlank()) "$localProtocol://\${localHost.trim()}: \${localPort.trim().ifBlank { if (localProtocol == "https") "443" else "8096" }}".replace(": ", ":") else localAddress''',
+'''val scheme = if (secureHttps) "https" else "http"
+        val composedLocal = if (localHost.isNotBlank()) "$scheme://\${localHost.trim()}:\${localPort.trim().ifBlank { if (secureHttps) "443" else "8096" }}" else localAddress''', 1)
+
+s = s.replace('''(localHost.isNotBlank() || externalAddress.isNotBlank())''',
+'''(serverAddressInput.isNotBlank() || localHost.isNotBlank() || externalAddress.isNotBlank())''', 1)
+
+old_server_rows = '''                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ConfigRow("Protocol") {
+                                Box {
+                                    TextButton(onClick = { protocolMenuExpanded = true }) { Text(localProtocol.uppercase() + "  ▾", color = Color.White, style = MaterialTheme.typography.titleMedium) }
+                                    DropdownMenu(expanded = protocolMenuExpanded, onDismissRequest = { protocolMenuExpanded = false }) {
+                                        listOf("http", "https").forEach { option ->
+                                            DropdownMenuItem(text = { Text(option.uppercase()) }, onClick = { localProtocol = option; protocolMenuExpanded = false; if (localPort == "8096" && option == "https") localPort = "443" })
+                                        }
+                                    }
+                                }
+                            }
+                            ConfigRow("Server") {
+                                BasicTextField(value = localHost, onValueChange = { localHost = it }, singleLine = true,
+                                    textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner -> if (localHost.isEmpty()) Text("server address", color = Color(0xFF777F90)); inner() })
+                            }
+                            ConfigRow("Port") {
+                                BasicTextField(value = localPort, onValueChange = { localPort = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                                    textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner -> if (localPort.isEmpty()) Text("8096", color = Color(0xFF777F90)); inner() })
+                            }
+                            ConfigRow("External") {
+                                BasicTextField(value = externalAddress, onValueChange = { externalAddress = it }, singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner -> if (externalAddress.isEmpty()) Text("Optional · Tailscale / public URL", color = Color(0xFF777F90)); inner() })
+                            }
+                        }'''
+new_server_rows = '''                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ConfigRow("Server") {
+                                BasicTextField(value = serverAddressInput, onValueChange = { value ->
+                                    serverAddressInput = value
+                                    val addresses = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    localHost = addresses.firstOrNull().orEmpty()
+                                    externalAddress = addresses.getOrNull(1).orEmpty()
+                                }, singleLine = true,
+                                    textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner -> if (serverAddressInput.isEmpty()) Text("Local address, external address", color = Color(0xFF777F90)); inner() })
+                            }
+                            ConfigRow("Port") {
+                                BasicTextField(value = localPort, onValueChange = { localPort = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                                    textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner -> if (localPort.isEmpty()) Text("8096", color = Color(0xFF777F90)); inner() })
+                            }
+                            ConfigRow("Secure (HTTPS)") {
+                                Spacer(Modifier.weight(1f))
+                                Switch(checked = secureHttps, onCheckedChange = { secureHttps = it })
+                            }
+                        }'''
+if old_server_rows not in s:
+    raise SystemExit("Could not locate old Protocol/Server/Port/External form rows")
+s = s.replace(old_server_rows, new_server_rows, 1)
+if 'var serverAddressInput' not in s or 'Secure (HTTPS)' not in s or 'ConfigRow("Protocol")' in s or 'ConfigRow("External")' in s:
+    raise SystemExit("Combined server address / HTTPS form validation failed")
+p.write_text(s, encoding="utf-8")
+print("Combined local and external server addresses; retained separate port; added optional HTTPS switch.")
