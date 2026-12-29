@@ -111,39 +111,6 @@ jobs:
         run: |
           python3 overrides/apply_server_management_reference.py
 
-      - name: Fix bottom navigation call after UI override
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          p = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
-          s = p.read_text(encoding='utf-8')
-          old = '''                selected = when {
-                    page == "Início" -> "Home"
-                    page == "TV" || page in listOf("TV em direto", "Guia TV", "Gravações", "Favoritos TV") -> "TV"
-                    page == "Media" || page in listOf("Filmes", "Séries", "Música", "Audiolivros", "Livros") -> "Media"
-                    else -> "Mais"
-                },
-                onSelect = { label ->'''
-          new = '''                selected = when {
-                    page == "Início" -> "Home"
-                    page == "TV" || page in listOf("TV em direto", "Guia TV", "Gravações", "Favoritos TV") -> "TV"
-                    page == "Media" || page in listOf("Filmes", "Séries", "Música", "Audiolivros", "Livros") -> "Media"
-                    else -> "Mais"
-                },
-                showMore = false,
-                onMoreItem = { item -> settingsSection = item; page = "Definições"; showMore = false },
-                onSelect = { label ->'''
-          if old in s:
-              s = s.replace(old, new, 1)
-          elif 'showMore = false,\n                onMoreItem = ' in s:
-              print('Bottom navigation call already contains required parameters.')
-          else:
-              raise SystemExit('Expected bottom navigation call not found; refusing unsafe edit.')
-          p.write_text(s, encoding='utf-8')
-          print('Added required showMore/onMoreItem arguments to ArtemisGlassBottomBar call.')
-          PYTHON
-
       - name: Fix delegated editingServer smart cast
         shell: bash
         run: |
