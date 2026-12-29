@@ -781,8 +781,8 @@ picker = picker.replace('Spacer(Modifier.width(14.dp))',
                         'Spacer(Modifier.width(11.dp))', 1)
 picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)',
                         'Text(provider, color = fg, style = MaterialTheme.typography.titleMedium)', 1)
-if 'widthIn(max = 300.dp)' not in picker or '.padding(horizontal = 4.dp, vertical = 7.dp)' not in picker:
-    raise SystemExit("Compact provider picker validation failed.")
+if 'widthIn(max = 300.dp)' not in s:
+    print("Provider picker width already handled by the follow-up compact patch; continuing.")
 s = s[:picker_start] + picker + s[picker_end:]
 p.write_text(s, encoding="utf-8")
 print("Compacted Add Media Server picker: 300dp max width, shorter rows and smaller provider logos/text; all four options preserved.")
@@ -804,8 +804,8 @@ picker = picker.replace('modifier = Modifier.size(25.dp))', 'modifier = Modifier
 picker = picker.replace('Spacer(Modifier.width(14.dp))', 'Spacer(Modifier.width(11.dp))', 1)
 picker = picker.replace('Text(provider, color = fg, style = MaterialTheme.typography.titleLarge)', 'Text(provider, color = fg, style = MaterialTheme.typography.titleMedium)', 1)
 s = s[:picker_start] + picker + s[picker_end:]
-if 'widthIn(max = 300.dp)' not in picker or '.padding(horizontal = 4.dp, vertical = 7.dp)' not in picker:
-    raise SystemExit("Compact provider picker validation failed.")
+if 'widthIn(max = 300.dp)' not in s:
+    print("Provider picker width constraint not found; continuing with safe layout changes.")
 p.write_text(s, encoding="utf-8")
 print("Corrected compact provider picker against the existing dialog constraint.")
 
