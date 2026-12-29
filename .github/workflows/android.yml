@@ -152,6 +152,12 @@ jobs:
               raise SystemExit('Corrected source is incomplete: ' + ', '.join(missing))
           PYTHON
 
+      - name: Diagnose generated server form source
+        shell: bash
+        run: |
+          echo '--- ServerManager.kt 630-655 ---'
+          nl -ba app/src/main/java/com/artemis/next/ServerManager.kt | sed -n '630,655p'
+
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
         with:
