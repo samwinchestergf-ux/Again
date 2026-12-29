@@ -471,14 +471,19 @@ m = main.read_text(encoding="utf-8")
 before = m
 
 section_anchor = '        SettingSection("Biblioteca", Icons.Default.VideoLibrary, "Catálogos, metadados e sincronização."),'
-if section_anchor not in m:
-    raise SystemExit("Could not locate settings section list for metadata page.")
-m = m.replace(section_anchor, section_anchor + '\n        SettingSection("Metadados e Artwork", Icons.Default.Image, ""),', 1)
+metadata_section = '        SettingSection("Metadados e Artwork", Icons.Default.Image, ""),'
+if metadata_section not in m:
+    if section_anchor not in m:
+        raise SystemExit("Could not locate settings section list for metadata page.")
+    m = m.replace(section_anchor, section_anchor + '\n' + metadata_section, 1)
 
+# Some current Settings layouts no longer render selected.description beneath the heading.
+# That cosmetic cleanup is optional; do not fail the entire build when the legacy row is absent.
 description_anchor = '                Text(selected.description, color = muted, style = MaterialTheme.typography.bodySmall)'
-if description_anchor not in m:
-    raise SystemExit("Could not locate settings heading description.")
-m = m.replace(description_anchor, '                if (selected.description.isNotBlank()) Text(selected.description, color = muted, style = MaterialTheme.typography.bodySmall)', 1)
+if description_anchor in m:
+    m = m.replace(description_anchor, '                if (selected.description.isNotBlank()) Text(selected.description, color = muted, style = MaterialTheme.typography.bodySmall)', 1)
+else:
+    print("Settings heading description anchor absent; keeping the current heading layout.")
 
 options_anchor = '            "Biblioteca" -> listOf("Sincronização automática"'
 if options_anchor not in m:
