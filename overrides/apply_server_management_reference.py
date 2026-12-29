@@ -731,3 +731,21 @@ if "MediaStackArtemisIcon" not in m[nav_start:nav_start+len(nav)] or 'else -> Ic
     raise SystemExit("Bottom navigation icon validation failed.")
 main.write_text(m, encoding="utf-8")
 print("Applied approved glass bottom navigation with Home, original three-poster Media icon, TV, and Menu; no build label.")
+
+
+# Ensure imports required by the approved glass navigation and TMDB settings page.
+main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
+m = main.read_text(encoding="utf-8")
+required_imports = [
+    "import androidx.compose.foundation.border",
+    "import androidx.compose.ui.text.input.PasswordVisualTransformation",
+]
+for imp in required_imports:
+    if imp not in m:
+        anchor = "package com.artemis.next"
+        if anchor not in m:
+            raise SystemExit("Cannot locate MainActivity package declaration for import repair.")
+        first_line_end = m.find("\n", m.find(anchor))
+        m = m[:first_line_end + 1] + "\n" + imp + m[first_line_end + 1:]
+main.write_text(m, encoding="utf-8")
+print("Verified imports for glass navigation border and TMDB API key password field.")
