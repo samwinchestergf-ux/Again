@@ -186,6 +186,11 @@ s=s.replace('''        val targetLocal = if (existing != null) existing.localAdd
 s=s.replace('''                    existing?.isPrimary ?: servers.isEmpty())''',
 '''                    existing?.isPrimary ?: servers.isEmpty(), playbackMethod, reverseProxy.trim(), disableProxy)''',1)
 
+# Add reusable top-level composables; local composables inside the dialog lambda
+# are not reliably recognized by the Compose compiler.
+imports_end = s.index("\n\n", s.index("import "))
+s = s[:imports_end + 2] + "@Composable\nprivate fun ArtemisServerArtemisServerConfigRow(label: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {\n    Row(\n        Modifier.fillMaxWidth().heightIn(min = 66.dp).background(Color(0xFF1B1F2B), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),\n        verticalAlignment = Alignment.CenterVertically\n    ) {\n        Text(label, color = Color.White, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.titleMedium)\n        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)\n    }\n}\n\n@Composable\nprivate fun ArtemisServerArtemisServerSectionTitle(value: String) {\n    Text(value, color = Color(0xFF9299A8), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)\n}\n\n" + s[imports_end + 2:]
+
 start = s.index("    if (showAdd) {")
 end = s.index("\n\n    selected?.let { server ->", start)
 new_block = r'''    if (showAdd) {
@@ -214,20 +219,6 @@ new_block = r'''    if (showAdd) {
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                        @Composable
-                        fun ConfigRow(label: String, content: @Composable RowScope.() -> Unit) {
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 66.dp).background(Color(0xFF1B1F2B), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(label, color = Color.White, modifier = Modifier.width(150.dp), style = MaterialTheme.typography.titleMedium)
-                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)
-                            }
-                        }
-                        @Composable
-                        fun SectionTitle(value: String) {
-                            Text(value, color = Color(0xFF9299A8), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        }
                         ConfigRow("Name") {
                             BasicTextField(value = name, onValueChange = { name = it }, singleLine = true,
                                 textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
