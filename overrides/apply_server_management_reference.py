@@ -352,7 +352,7 @@ s = s.replace('''(localHost.isNotBlank() || externalAddress.isNotBlank())''',
 '''(serverAddressInput.isNotBlank() || localHost.isNotBlank() || externalAddress.isNotBlank())''', 1)
 
 old_server_rows = '''                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ConfigRow("Protocol") {
+                            ArtemisServerConfigRow("Protocol") {
                                 Box {
                                     TextButton(onClick = { protocolMenuExpanded = true }) { Text(localProtocol.uppercase() + "  ▾", color = Color.White, style = MaterialTheme.typography.titleMedium) }
                                     DropdownMenu(expanded = protocolMenuExpanded, onDismissRequest = { protocolMenuExpanded = false }) {
@@ -362,24 +362,24 @@ old_server_rows = '''                        Column(verticalArrangement = Arrang
                                     }
                                 }
                             }
-                            ConfigRow("Server") {
+                            ArtemisServerConfigRow("Server") {
                                 BasicTextField(value = localHost, onValueChange = { localHost = it }, singleLine = true,
                                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner -> if (localHost.isEmpty()) Text("server address", color = Color(0xFF777F90)); inner() })
                             }
-                            ConfigRow("Port") {
+                            ArtemisServerConfigRow("Port") {
                                 BasicTextField(value = localPort, onValueChange = { localPort = it.filter(Char::isDigit).take(5) }, singleLine = true,
                                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner -> if (localPort.isEmpty()) Text("8096", color = Color(0xFF777F90)); inner() })
                             }
-                            ConfigRow("External") {
+                            ArtemisServerConfigRow("External") {
                                 BasicTextField(value = externalAddress, onValueChange = { externalAddress = it }, singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner -> if (externalAddress.isEmpty()) Text("Optional · Tailscale / public URL", color = Color(0xFF777F90)); inner() })
                             }
                         }'''
 new_server_rows = '''                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ConfigRow("Server") {
+                            ArtemisServerConfigRow("Server") {
                                 BasicTextField(value = serverAddressInput, onValueChange = { value ->
                                     serverAddressInput = value
                                     val addresses = value.split(",").map { it.trim() }.filter { it.isNotBlank() }
@@ -389,12 +389,12 @@ new_server_rows = '''                        Column(verticalArrangement = Arrang
                                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner -> if (serverAddressInput.isEmpty()) Text("Local address, external address", color = Color(0xFF777F90)); inner() })
                             }
-                            ConfigRow("Port") {
+                            ArtemisServerConfigRow("Port") {
                                 BasicTextField(value = localPort, onValueChange = { localPort = it.filter(Char::isDigit).take(5) }, singleLine = true,
                                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Color.White), modifier = Modifier.fillMaxWidth(),
                                     decorationBox = { inner -> if (localPort.isEmpty()) Text("8096", color = Color(0xFF777F90)); inner() })
                             }
-                            ConfigRow("Secure (HTTPS)") {
+                            ArtemisServerConfigRow("Secure (HTTPS)") {
                                 Spacer(Modifier.weight(1f))
                                 Switch(checked = secureHttps, onCheckedChange = { secureHttps = it })
                             }
@@ -402,7 +402,7 @@ new_server_rows = '''                        Column(verticalArrangement = Arrang
 if old_server_rows not in s:
     raise SystemExit("Could not locate old Protocol/Server/Port/External form rows")
 s = s.replace(old_server_rows, new_server_rows, 1)
-if 'var serverAddressInput' not in s or 'Secure (HTTPS)' not in s or 'ConfigRow("Protocol")' in s or 'ConfigRow("External")' in s:
+if 'var serverAddressInput' not in s or 'Secure (HTTPS)' not in s or 'ArtemisServerConfigRow("Protocol")' in s or 'ArtemisServerConfigRow("External")' in s:
     raise SystemExit("Combined server address / HTTPS form validation failed")
 p.write_text(s, encoding="utf-8")
 print("Combined local and external server addresses; retained separate port; added optional HTTPS switch.")
