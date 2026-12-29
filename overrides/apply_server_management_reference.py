@@ -661,3 +661,73 @@ for token in ['SettingSection("Metadados e Artwork"', 'MetadataArtworkSettings(p
         raise SystemExit("Metadata page validation missing: " + token)
 main.write_text(m, encoding="utf-8")
 print("Added monochrome TMDB metadata settings page, local preferences, API key validation, language/region selectors, and auto-update setting.")
+
+
+# Apply the approved Artemis bottom navigation design.
+# Keep the original three-poster MediaStackArtemisIcon and use it in the glass bar.
+main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
+m = main.read_text(encoding="utf-8")
+nav_start = m.find("@Composable\nprivate fun ArtemisGlassBottomBar(")
+nav_end = m.find("\n\n@Composable\nprivate fun ConnectionStatusPage", nav_start)
+if nav_start < 0 or nav_end < 0:
+    raise SystemExit("Could not locate Artemis glass bottom navigation function.")
+nav = r'''@Composable
+private fun ArtemisGlassBottomBar(
+    modifier: Modifier = Modifier,
+    dark: Boolean, accent: Color, fg: Color, selected: String, showMore: Boolean,
+    onSelect: (String) -> Unit, onMoreItem: (String) -> Unit
+) {
+    val navItems = listOf("Home", "Media", "TV", "Mais")
+    val glass = if (dark) Color(0xE91B1D21) else Color(0xEDF4F4F4)
+    val outline = if (dark) Color(0xFF777B80) else Color(0xFF9A9DA1)
+    val inactive = if (dark) Color(0xFFE0E2E5) else Color(0xFF414449)
+    Box(
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(78.dp)
+                .clip(RoundedCornerShape(38.dp))
+                .background(glass)
+                .then(Modifier.border(androidx.compose.foundation.BorderStroke(1.5.dp, outline), RoundedCornerShape(38.dp)))
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navItems.forEach { label ->
+                val active = selected == label
+                val navIcon = when (label) {
+                    "Home" -> HomeArtemisIcon
+                    "Media" -> MediaStackArtemisIcon
+                    "TV" -> TelevisionArtemisIcon
+                    else -> Icons.Default.Menu
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(30.dp))
+                            .background(if (active) Color.White.copy(alpha = if (dark) .19f else .72f) else Color.Transparent)
+                            .clickable { onSelect(label) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(navIcon, contentDescription = label, tint = if (active) (if (dark) Color.White else Color(0xFF202226)) else inactive,
+                            modifier = Modifier.size(29.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text(label, color = if (active) (if (dark) Color.White else Color(0xFF202226)) else inactive,
+                            style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                    if (label == "Mais") DropdownMenu(expanded = showMore, onDismissRequest = { onSelect("Mais") }) {
+                        listOf("Definições", "Servidores", "Utilizadores", "Favoritos", "Histórico", "Pesquisa").forEach { item ->
+                            DropdownMenuItem(text = { Text(item) }, onClick = { onMoreItem(item) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}'''
+m = m[:nav_start] + nav + m[nav_end:]
+if "MediaStackArtemisIcon" not in m[nav_start:nav_start+len(nav)] or 'else -> Icons.Default.Menu' not in nav:
+    raise SystemExit("Bottom navigation icon validation failed.")
+main.write_text(m, encoding="utf-8")
+print("Applied approved glass bottom navigation with Home, original three-poster Media icon, TV, and Menu; no build label.")
