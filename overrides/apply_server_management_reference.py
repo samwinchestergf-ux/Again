@@ -713,24 +713,23 @@ private fun ArtemisGlassBottomBar(
                 val active = selected == label
                 val navIcon = when (label) {
                     "Home" -> HomeArtemisIcon
-                    "Media" -> MediaStackArtemisIcon
+                    "Media" -> Icons.Default.Movie
                     "TV" -> TelevisionArtemisIcon
-                    else -> Icons.Default.Menu
+                    else -> Icons.Default.Settings
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(
                         Modifier.fillMaxSize().clip(RoundedCornerShape(30.dp))
+                            .background(if (active) Color(0xFF243341) else Color.Transparent)
                             .clickable { onSelect(label) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(navIcon, contentDescription = label, tint = if (active) accent else inactive,
-                            modifier = Modifier.size(if (active) 36.dp else 25.dp))
-                        if (!active) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(label, color = inactive, style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium, maxLines = 1)
-                        }
+                        Icon(navIcon, contentDescription = label, tint = Color.White,
+                            modifier = Modifier.size(if (active) 40.dp else 38.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     }
                     if (label == "Mais") DropdownMenu(expanded = showMore, onDismissRequest = { onSelect("Mais") }) {
                         listOf("Definições", "Servidores", "Utilizadores", "Favoritos", "Histórico", "Pesquisa").forEach { item ->
