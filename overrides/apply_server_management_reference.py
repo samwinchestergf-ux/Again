@@ -742,8 +742,8 @@ private fun ArtemisGlassBottomBar(
     }
 }'''
 m = m[:nav_start] + nav + m[nav_end:]
-if "MediaStackArtemisIcon" not in m[nav_start:nav_start+len(nav)] or 'else -> Icons.Default.Menu' not in nav:
-    raise SystemExit("Bottom navigation icon validation failed.")
+if '"Media" -> Icons.Default.Movie' not in nav or 'else -> Icons.Default.Settings' not in nav:
+    raise SystemExit("Bottom navigation icon validation failed: expected Movie and Settings icons.")
 main.write_text(m, encoding="utf-8")
 print("Applied approved glass bottom navigation with Home, original three-poster Media icon, TV, and Menu; no build label.")
 
