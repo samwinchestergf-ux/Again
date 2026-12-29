@@ -693,15 +693,15 @@ private fun ArtemisGlassBottomBar(
     onSelect: (String) -> Unit, onMoreItem: (String) -> Unit
 ) {
     val navItems = listOf("Home", "Media", "TV", "Mais")
-    val glass = if (dark) Color(0xE91B1D21) else Color(0xEDF4F4F4)
-    val outline = if (dark) Color(0xFF777B80) else Color(0xFF9A9DA1)
+    val glass = if (dark) Color(0x991B1D21) else Color(0xBFF4F4F4)
+    val outline = accent.copy(alpha = 0.72f)
     val inactive = if (dark) Color(0xFFE0E2E5) else Color(0xFF414449)
     Box(
         modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.fillMaxWidth().height(78.dp)
+            Modifier.fillMaxWidth().height(68.dp)
                 .clip(RoundedCornerShape(38.dp))
                 .background(glass)
                 .then(Modifier.border(androidx.compose.foundation.BorderStroke(1.5.dp, outline), RoundedCornerShape(38.dp)))
@@ -720,16 +720,17 @@ private fun ArtemisGlassBottomBar(
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(
                         Modifier.fillMaxSize().clip(RoundedCornerShape(30.dp))
-                            .background(if (active) Color.White.copy(alpha = if (dark) .19f else .72f) else Color.Transparent)
                             .clickable { onSelect(label) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(navIcon, contentDescription = label, tint = if (active) (if (dark) Color.White else Color(0xFF202226)) else inactive,
-                            modifier = Modifier.size(29.dp))
-                        Spacer(Modifier.height(3.dp))
-                        Text(label, color = if (active) (if (dark) Color.White else Color(0xFF202226)) else inactive,
-                            style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                        Icon(navIcon, contentDescription = label, tint = if (active) accent else inactive,
+                            modifier = Modifier.size(if (active) 36.dp else 25.dp))
+                        if (!active) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(label, color = inactive, style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium, maxLines = 1)
+                        }
                     }
                     if (label == "Mais") DropdownMenu(expanded = showMore, onDismissRequest = { onSelect("Mais") }) {
                         listOf("Definições", "Servidores", "Utilizadores", "Favoritos", "Histórico", "Pesquisa").forEach { item ->
