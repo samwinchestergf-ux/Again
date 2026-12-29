@@ -855,3 +855,29 @@ if missing_card_checks:
     print("Optional server-card compact anchors not present in this source variant: " + ", ".join(missing_card_checks))
 p.write_text(s, encoding="utf-8")
 print("Reduced server card height, logo size, padding and metadata spacing; preserved status, account, summary, version and all four actions.")
+
+
+# Fix the source ZIP's pre-existing duplicate AlertDialog modifier in the provider picker.
+# Keep the first width constraint (300dp) and remove any subsequent duplicate modifier.
+p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
+s = p.read_text(encoding="utf-8")
+picker_start = s.find("if (showProviderPicker) {")
+picker_end = s.find("\\n    if (showAdd) {", picker_start)
+if picker_start < 0 or picker_end < 0:
+    raise SystemExit("Cannot locate provider picker for modifier deduplication.")
+picker = s[picker_start:picker_end]
+lines = picker.splitlines(keepends=True)
+kept_modifier = False
+cleaned = []
+for line in lines:
+    if re.match(r"^\\s*modifier\\s*=\\s*Modifier\\.widthIn\\(max\\s*=\\s*\\d+\\.dp\\),", line):
+        if kept_modifier:
+            continue
+        kept_modifier = True
+    cleaned.append(line)
+picker = "".join(cleaned)
+if not kept_modifier or len(re.findall(r"^\\s*modifier\\s*=", picker, re.MULTILINE)) != 1:
+    raise SystemExit("Provider picker must have exactly one AlertDialog modifier.")
+s = s[:picker_start] + picker + s[picker_end:]
+p.write_text(s, encoding="utf-8")
+print("Removed duplicate provider-picker AlertDialog modifier.")
