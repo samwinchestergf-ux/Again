@@ -179,7 +179,8 @@ if old_edit not in s: raise SystemExit("Edit-server click anchor missing")
 s=s.replace(old_edit,new_edit,1)
 
 s=s.replace('''        val targetLocal = if (existing != null) existing.localAddress.ifBlank { existing.address } else localAddress''',
-'''        val composedLocal = if (localHost.isNotBlank()) "$localProtocol://\${localHost.trim()}: \${localPort.trim().ifBlank { if (localProtocol == "https") "443" else "8096" }}".replace(": ", ":") else localAddress
+'''        val effectivePort = localPort.trim().ifBlank { if (localProtocol == "https") "443" else "8096" }
+        val composedLocal = if (localHost.isNotBlank()) "$localProtocol://${localHost.trim()}:$effectivePort" else localAddress
         val targetLocal = if (existing != null) existing.localAddress.ifBlank { existing.address } else composedLocal''',1)
 s=s.replace('''                    existing?.isPrimary ?: servers.isEmpty())''',
 '''                    existing?.isPrimary ?: servers.isEmpty(), playbackMethod, reverseProxy.trim(), disableProxy)''',1)
