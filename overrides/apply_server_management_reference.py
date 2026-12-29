@@ -857,27 +857,30 @@ p.write_text(s, encoding="utf-8")
 print("Reduced server card height, logo size, padding and metadata spacing; preserved status, account, summary, version and all four actions.")
 
 
-# Fix the source ZIP's pre-existing duplicate AlertDialog modifier in the provider picker.
-# Keep the first width constraint (300dp) and remove any subsequent duplicate modifier.
+
+# Fix duplicate width arguments in the provider picker AlertDialog.
+# Find the dialog by its state flag and stop at the next top-level conditional.
 p = Path("app/src/main/java/com/artemis/next/ServerManager.kt")
 s = p.read_text(encoding="utf-8")
 picker_start = s.find("if (showProviderPicker) {")
-picker_end = s.find("\\n    if (showAdd) {", picker_start)
+picker_end = s.find("if (showAdd) {", picker_start)
 if picker_start < 0 or picker_end < 0:
-    raise SystemExit("Cannot locate provider picker for modifier deduplication.")
+    raise SystemExit("Cannot locate provider picker boundaries.")
 picker = s[picker_start:picker_end]
-lines = picker.splitlines(keepends=True)
-kept_modifier = False
-cleaned = []
-for line in lines:
-    if re.match(r"^\\s*modifier\\s*=\\s*Modifier\\.widthIn\\(max\\s*=\\s*\\d+\\.dp\\),", line):
-        if kept_modifier:
-            continue
-        kept_modifier = True
-    cleaned.append(line)
-picker = "".join(cleaned)
-if not kept_modifier or len(re.findall(r"^\\s*modifier\\s*=", picker, re.MULTILINE)) != 1:
-    raise SystemExit("Provider picker must have exactly one AlertDialog modifier.")
+dialog_start = picker.find("AlertDialog(")
+if dialog_start < 0:
+    raise SystemExit("Provider picker AlertDialog is missing.")
+dialog = picker[dialog_start:]
+modifier_re = re.compile(r"(?m)^(\\s*)modifier\\s*=\\s*Modifier\\.widthIn\\(max\\s*=\\s*\\d+\\.dp\\),\\s*\\n")
+matches = list(modifier_re.finditer(dialog))
+if len(matches) > 1:
+    first_end = matches[0].end()
+    dialog = dialog[:first_end] + modifier_re.sub("", dialog[first_end:])
+    picker = picker[:dialog_start] + dialog
+elif len(matches) == 0:
+    raise SystemExit("Provider picker has no width modifier to preserve.")
+if len(list(modifier_re.finditer(picker[dialog_start:]))) != 1:
+    raise SystemExit("Provider picker must contain exactly one width modifier.")
 s = s[:picker_start] + picker + s[picker_end:]
 p.write_text(s, encoding="utf-8")
-print("Removed duplicate provider-picker AlertDialog modifier.")
+print("Verified and deduplicated provider picker AlertDialog width modifier.")
