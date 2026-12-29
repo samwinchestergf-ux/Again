@@ -781,7 +781,7 @@ picker = picker.replace(
     1
 )
 picker = picker.replace('Text("Add Media Server", fontWeight = FontWeight.SemiBold)',
-                        'Text("Add Media Server", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)', 1)
+                        'Text("Add Media Server", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)', 1)
 picker = picker.replace('Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp))',
                         'Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp))', 1)
 picker = picker.replace('.padding(horizontal = 4.dp, vertical = 13.dp)',
