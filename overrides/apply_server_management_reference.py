@@ -78,7 +78,8 @@ p.write_text(s, encoding="utf-8")
 # Fail the build if the installed server screen can still render the legacy empty-state card.
 required_grid = "LazyVerticalGrid("
 required_add_card = 'item(key = "add-server-card")'
-legacy_empty_state = 'if (servers.isEmpty())'\nlegacy_disabled_empty_state = 'if (false && servers.isEmpty())'
+legacy_empty_state = 'if (servers.isEmpty())'
+legacy_disabled_empty_state = 'if (false && servers.isEmpty())'
 legacy_header_add = 'FilledTonalButton(onClick = { editingServer = null; showProviderPicker'
 if required_grid not in s or required_add_card not in s:
     raise SystemExit("Server cards are not implemented: expected two-column grid and integrated Add Media Server card.")
