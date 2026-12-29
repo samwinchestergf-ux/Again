@@ -62,30 +62,49 @@ p.write_text(s, encoding="utf-8")
 print("Applied Artemis server-management reference refinements.")
 
 
-# The ZIP still contains the legacy empty-state branch around the grid.
-# Make the grid unconditional so its integrated Add Media Server card is visible
-# even when there are no configured servers, and remove the duplicate header action.
-legacy_condition = "if (servers.isEmpty()) {"
-if legacy_condition not in s:
-    raise SystemExit("Expected legacy empty-state condition not found.")
-s = s.replace(legacy_condition, "if (false && servers.isEmpty()) {", 1)
+
+# Replace the legacy empty-state card with the existing two-column server grid.
+# Keep the server cards and the integrated Add Media Server card unchanged.
+legacy_block = '''        if (servers.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.Dns, null, tint = muted, modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text("Ainda não tens servidores", color = fg, fontWeight = FontWeight.SemiBold)
+                    Text("Adiciona um Emby ou Jellyfin para testar a ligação e consultar a informação real do servidor.", color = muted)
+                    Spacer(Modifier.height(14.dp))
+                    Button(onClick = { editingServer = null; showProviderPicker = true }) { Text("Adicionar servidor") }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+'''
+replacement = '''        LazyVerticalGrid(
+'''
+if legacy_block not in s:
+    raise SystemExit("Legacy empty-state block not found exactly; refusing to alter a different layout.")
+s = s.replace(legacy_block, replacement, 1)
+
+legacy_close = '''            }
+        }
+    }
+
+    if (showProviderPicker) {'''
+if legacy_close not in s:
+    raise SystemExit("Legacy empty-state closing block not found; refusing an unsafe edit.")
+s = s.replace(legacy_close, '''            }
+    }
+
+    if (showProviderPicker) {''', 1)
+
 legacy_header = '            FilledTonalButton(onClick = { editingServer = null; showProviderPicker = true; error = null }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Adicionar") }'
 if legacy_header not in s:
-    raise SystemExit("Expected duplicate header Add button not found.")
+    raise SystemExit("Legacy duplicate header Add button not found.")
 s = s.replace(legacy_header, "", 1)
+
+if 'LazyVerticalGrid(' not in s or 'item(key = "add-server-card")' not in s:
+    raise SystemExit("Two-column grid or integrated Add Media Server card is missing.")
+if 'Ainda não tens servidores' in s or legacy_header in s:
+    raise SystemExit("Legacy empty state or duplicate Add action remains.")
 p.write_text(s, encoding="utf-8")
-
-# Fail the build if the installed server screen can still render the legacy empty-state card.
-required_grid = "LazyVerticalGrid("
-required_add_card = 'item(key = "add-server-card")'
-legacy_empty_state = 'if (servers.isEmpty())'
-legacy_disabled_empty_state = 'if (false && servers.isEmpty())'
-legacy_header_add = 'FilledTonalButton(onClick = { editingServer = null; showProviderPicker'
-if required_grid not in s or required_add_card not in s:
-    raise SystemExit("Server cards are not implemented: expected two-column grid and integrated Add Media Server card.")
-if legacy_empty_state in s and legacy_disabled_empty_state not in s:
-    raise SystemExit("Legacy 'Ainda não tens servidores' empty-state remains in ServerManagerPage.")
-if legacy_header_add in s:
-    raise SystemExit("Legacy duplicate Add button remains in the server page header.")
-print("Verified: server page always renders the two-column card grid; Add Media Server is integrated; legacy empty state and duplicate header button are absent.")
-
+print("Applied isolated Add Media Server card change: legacy empty state removed; two-column grid and integrated Add card always visible.")
