@@ -431,7 +431,8 @@ new_targets = '''        val rawLocal = if (existing != null) existing.localAddr
         val endpointPort = if (existing == null) localPort else ""
         val targetLocal = normalizeServerEndpoint(rawLocal, endpointPort, secureHttps)
         val targetExternal = normalizeServerEndpoint(rawExternal, endpointPort, secureHttps)'''
-if (old_targets in s) s = s.replace(old_targets, new_targets, 1)
+if old_targets in s:
+    s = s.replace(old_targets, new_targets, 1)
 elif new_targets not in s: raise SystemExit("Could not locate actual runProbe targetLocal/targetExternal declarations.")
 
 for required in ["normalizeServerEndpoint(rawLocal, endpointPort, secureHttps)", "normalizeServerEndpoint(rawExternal, endpointPort, secureHttps)", "probeAndAuthenticateAvailableAddress(", "addUsername.trim()", "authenticateServer(server.address, server.kind, authUser.trim(), authPassword)"]:
