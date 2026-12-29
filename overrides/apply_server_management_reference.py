@@ -60,3 +60,17 @@ if 'widthIn(max = 340.dp)' not in s:
     raise SystemExit("Server UI patch validation failed: provider picker constraint missing.")
 p.write_text(s, encoding="utf-8")
 print("Applied Artemis server-management reference refinements.")
+
+// Fail the build if the installed server screen can still render the legacy empty-state card.
+required_grid = "LazyVerticalGrid("
+required_add_card = 'item(key = "add-server-card")'
+legacy_empty_state = 'if (servers.isEmpty())'
+legacy_header_add = 'FilledTonalButton(onClick = { editingServer = null; showProviderPicker'
+if required_grid not in s or required_add_card not in s:
+    raise SystemExit("Server cards are not implemented: expected two-column grid and integrated Add Media Server card.")
+if legacy_empty_state in s:
+    raise SystemExit("Legacy 'Ainda não tens servidores' empty-state remains in ServerManagerPage.")
+if legacy_header_add in s:
+    raise SystemExit("Legacy duplicate Add button remains in the server page header.")
+print("Verified: server page always renders the two-column card grid; Add Media Server is integrated; legacy empty state and duplicate header button are absent.")
+
