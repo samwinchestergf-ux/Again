@@ -44,7 +44,7 @@ jobs:
                   raise SystemExit('No ZIP archive found in repository root.')
               if len(archives) > 1:
                   def build_number(path):
-                      match = re.search(r'Build(\\d+)', path.name, re.IGNORECASE)
+                      match = re.search(r'Build(\d+)', path.name, re.IGNORECASE)
                       return int(match.group(1)) if match else -1
                   ranked = [(build_number(p), p) for p in archives]
                   highest = max(number for number, _ in ranked)
