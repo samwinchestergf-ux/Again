@@ -99,6 +99,7 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
+          import re
 
           path = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
           if not path.is_file():
@@ -108,20 +109,30 @@ jobs:
           start = source.find(marker)
           if start < 0:
               raise SystemExit('SettingsLandingPage function not found.')
-          end = source.find('\n@Composable', start + len(marker))
+          end = source.find('\\n@Composable', start + len(marker))
           if end < 0:
               end = len(source)
           block = source[start:end]
-          old = 'contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp)'
-          new = 'contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 112.dp)'
-          if old not in block:
-              raise SystemExit('Expected SettingsLandingPage contentPadding not found; no source changed.')
-          if new in block:
-              print('SettingsLandingPage already has 112.dp bottom scroll padding.')
-          else:
-              block = block.replace(old, new, 1)
+
+          match = re.search(
+              r'contentPadding\\s*=\\s*PaddingValues\\(([^)]*)\\)',
+              block,
+              re.S
+          )
+          if not match:
+              raise SystemExit('SettingsLandingPage contentPadding not found; no source changed.')
+
+          padding = match.group(1)
+          bottom = re.search(r'bottom\\s*=\\s*(\\d+)\\.dp', padding)
+          if bottom and int(bottom.group(1)) >= 112:
+              print(f'SettingsLandingPage already has {bottom.group(1)}dp bottom scroll padding.')
+          elif bottom:
+              updated = padding[:bottom.start(1)] + '112' + padding[bottom.end(1):]
+              block = block[:match.start(1)] + updated + block[match.end(1):]
               path.write_text(source[:start] + block + source[end:], encoding='utf-8')
-              print('SettingsLandingPage bottom scroll padding set to 112.dp.')
+              print('SettingsLandingPage bottom scroll padding raised to 112.dp.')
+          else:
+              raise SystemExit('Could not safely identify bottom padding; no source changed.')
           PYTHON
 
       - name: Configure installable Artemis editions
