@@ -137,7 +137,7 @@ jobs:
               if package_index is None:
                   raise SystemExit('ServerManager package declaration not found.')
               lines[package_index + 1:package_index + 1] = [''] + missing
-              source.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+              source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
           print('Password visibility icon imports verified.')
           PYTHON
 
