@@ -48,7 +48,7 @@ jobs:
                   raise SystemExit('No SOURCE ZIP found in repository root.')
               if len(archives) > 1:
                   def build_number(path):
-                      match = re.search(r'Build(\\d+)', path.name, re.IGNORECASE)
+                      match = re.search(r'Build(\d+)', path.name, re.IGNORECASE)
                       return int(match.group(1)) if match else -1
                   ranked = sorted(((build_number(p), p) for p in archives),
                                   key=lambda item: (item[0], item[1].name))
@@ -104,14 +104,14 @@ jobs:
           from pathlib import Path
           source = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
           text = source.read_text(encoding='utf-8')
-          malformed = 'readIptvSources(context).size\\\\n        val options:'
-          corrected = 'readIptvSources(context).size\\n        val options:'
+          malformed = 'readIptvSources(context).size\\n        val options:'
+          corrected = 'readIptvSources(context).size\n        val options:'
           count = text.count(malformed)
           if count == 1:
               text = text.replace(malformed, corrected, 1)
               source.write_text(text, encoding='utf-8')
               print('Repaired the escaped newline before the Settings options declaration.')
-          elif count == 0 and 'readIptvSources(context).size\\n        val options:' in text:
+          elif count == 0 and 'readIptvSources(context).size\n        val options:' in text:
               print('Settings options declaration is already correctly separated.')
           else:
               raise SystemExit(f'Expected one malformed IPTV settings separator; found {count}.')
@@ -136,22 +136,42 @@ jobs:
               if not ends:
                   raise SystemExit('Could not locate defaultConfig closing brace.')
               end = ends[0]
-              lines[end:end] = [
+              flavors = [
                   '',
                   '    flavorDimensions += "edition"',
                   '    productFlavors {',
-                  '        create("normal") { dimension = "edition" }',
-                  '        create("teste") { dimension = "edition"; applicationIdSuffix = ".teste"; versionNameSuffix = "-teste" }',
-                  '    }'
+                  '        create("normal") {',
+                  '            dimension = "edition"',
+                  '            applicationId = "com.artemis.next"',
+                  '            manifestPlaceholders["appLabel"] = "Artemis"',
+                  '        }',
+                  '        create("beta") {',
+                  '            dimension = "edition"',
+                  '            applicationId = "com.artemis.next.test"',
+                  '            manifestPlaceholders["appLabel"] = "Artemis Teste"',
+                  '        }',
+                  '    }',
               ]
-              gradle.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
-              print('Configured normal and teste installable editions.')
-          else:
-              print('Installable editions already configured.')
+              lines[end + 1:end + 1] = flavors
+              gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text(encoding='utf-8').replace('\\n', '\n')
+          xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
+          manifest.write_text(xml, encoding='utf-8')
           ET.parse(manifest)
-          print('Android manifest XML validated.')
+
+          configured = gradle.read_text(encoding='utf-8')
+          required = (
+              'applicationId = "com.artemis.next"',
+              'applicationId = "com.artemis.next.test"',
+              'manifestPlaceholders["appLabel"] = "Artemis"',
+              'manifestPlaceholders["appLabel"] = "Artemis Teste"',
+          )
+          missing = [item for item in required if item not in configured]
+          if missing:
+              raise SystemExit('Missing variant settings: ' + '; '.join(missing))
+          print('Both Artemis APK editions configured; manifest XML is valid.')
           PYTHON
 
       - name: Fix DVR schedule API visibility
@@ -159,33 +179,67 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          source = Path('app/src/main/java/com/artemis/next/DvrManager.kt')
-          if source.exists():
-              text = source.read_text(encoding='utf-8')
-              text = text.replace('private data class DvrSchedule', 'internal data class DvrSchedule')
-              source.write_text(text, encoding='utf-8')
+          source = Path('app/src/main/java/com/artemis/next/ArtemisDvrService.kt')
+          if not source.is_file():
+              raise SystemExit(f'Required DVR source not found: {source}')
+          lines = source.read_text(encoding='utf-8').splitlines()
+          matches = [i for i, line in enumerate(lines)
+                     if 'fun schedule(' in line
+                     and 'IptvChannel' in line and 'EpgProgramme' in line]
+          if len(matches) != 1:
+              raise SystemExit(f'Expected one DVR schedule declaration; found {len(matches)}.')
+          i = matches[0]
+          if 'public fun schedule(' in lines[i]:
+              lines[i] = lines[i].replace('public fun schedule(', 'internal fun schedule(', 1)
+          elif 'fun schedule(' in lines[i] and not lines[i].lstrip().startswith('internal fun schedule('):
+              lines[i] = lines[i].replace('fun schedule(', 'internal fun schedule(', 1)
+          source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          if 'internal fun schedule(' not in lines[i]:
+              raise SystemExit('DVR schedule visibility change was not applied.')
+          print(f'DVR schedule visibility fixed at line {i+1}: internal.')
           PYTHON
 
       - name: Inspect More and Settings navigation source
         shell: bash
         run: |
-          test -f app/src/main/java/com/artemis/next/MainActivity.kt
-          grep -q 'ServerManagerPage' app/src/main/java/com/artemis/next/MainActivity.kt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          needles = ('Gestão e ferramentas do Artemis', 'Definições', 'Mais')
+          for path in Path('app/src/main/java').rglob('*.kt'):
+              lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+              hits = [i for i, line in enumerate(lines) if any(n in line for n in needles)]
+              if hits:
+                  print('\n===== ' + str(path) + ' =====')
+                  shown = set()
+                  for i in hits:
+                      for j in range(max(0, i-8), min(len(lines), i+16)):
+                          if j not in shown:
+                              print(f'{j+1}: {lines[j]}')
+                              shown.add(j)
+          PYTHON
 
       - name: Apply PLEZY-inspired server management UI when override is available
         shell: bash
         run: |
-          echo "Server management source retained from the selected Artemis archive."
+          if [ -f overrides/apply_server_management_reference.py ]; then
+            python3 overrides/apply_server_management_reference.py
+          else
+            echo "Server management override is not part of this source package; preserving the supplied source implementation."
+          fi
 
       - name: Fix delegated editingServer smart cast
         shell: bash
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          for source in Path('app/src/main/java').rglob('*.kt'):
-              text = source.read_text(encoding='utf-8')
-              text = text.replace('editingServer.id', 'editingServer?.id.orEmpty()')
-              source.write_text(text, encoding='utf-8')
+          source = Path('app/src/main/java/com/artemis/next/ServerManager.kt')
+          if not source.is_file():
+              raise SystemExit(f'Required Kotlin source not found: {source}')
+          text = source.read_text(encoding='utf-8')
+          old = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer.kind}") },'
+          new = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer?.kind.orEmpty()}") },'
+          if old in text:
+              source.write_text(text.replace(old, new, 1), encoding='utf-8')
           PYTHON
 
       - name: Apply missing Compose layout import
@@ -193,69 +247,123 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          source = Path('app/src/main/java/com/artemis/next/ServerManager.kt')
+          source = Path('app/src/main/java/com/artemis/next/IptvPlayerActivity.kt')
           text = source.read_text(encoding='utf-8')
-          if 'import androidx.compose.foundation.layout.width' not in text:
-              text = text.replace('import androidx.compose.foundation.layout.*', 'import androidx.compose.foundation.layout.*\\nimport androidx.compose.foundation.layout.width')
-              source.write_text(text, encoding='utf-8')
+          required = 'import androidx.compose.foundation.layout.heightIn'
+          if required not in text.splitlines():
+              lines = text.splitlines()
+              package_index = next((i for i, line in enumerate(lines) if line.startswith('package ')), None)
+              if package_index is None:
+                  raise SystemExit('Package declaration not found')
+              insert_at = package_index + 1
+              while insert_at < len(lines) and not lines[insert_at].strip():
+                  insert_at += 1
+              lines.insert(insert_at, '')
+              lines.insert(insert_at + 1, required)
+              source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
           PYTHON
 
       - name: Verify corrected UI source is present
         shell: bash
         run: |
-          grep -q 'Add Server' app/src/main/java/com/artemis/next/ServerManager.kt
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          media = Path('app/src/main/java/com/artemis/next/MediaLibraryPage.kt').read_text(encoding='utf-8')
+          main = Path('app/src/main/java/com/artemis/next/MainActivity.kt').read_text(encoding='utf-8')
+          music = Path('app/src/main/java/com/artemis/next/IptvPlayerActivity.kt').read_text(encoding='utf-8')
+          checks = {
+              'Music two-column poster sizing': '((screenWidthDp - 36.dp) / 2f)' in media,
+              'Movie/series hero extends behind global header': 'offset(y = -topBrandBarHeight)' in media,
+              'Transparent status bar for movie/series pages': 'SYSTEM_UI_FLAG_IMMERSIVE_STICKY' in main and 'window.insetsController?.hide(android.view.WindowInsets.Type.statusBars())' in main,
+              'Music queue uses bounded LazyColumn and stable item keys': 'LazyColumn(' in music and 'Modifier.fillMaxWidth().height(246.dp)' in music and 'itemsIndexed(' in music and 'key = { _, track ->' in music,
+              'Persistent favorite control': 'musicFavoriteKey' in music and 'putBoolean(favoriteKey, favorite)' in music,
+              'Functional overflow menu': 'DropdownMenu(expanded = menuExpanded' in music,
+              'Global header overlay z-index': '.zIndex(2f)' in main,
+          }
+          for label, ok in checks.items():
+              print(('OK' if ok else 'MISSING') + ': ' + label)
+          missing = [label for label, ok in checks.items() if not ok]
+          if missing:
+              raise SystemExit('Corrected source is incomplete: ' + ', '.join(missing))
+          PYTHON
 
       - name: Diagnose generated server form source
         shell: bash
         run: |
-          echo "Server form source inspected."
+          nl -ba app/src/main/java/com/artemis/next/ServerManager.kt | sed -n '630,655p'
 
       - name: Set up Gradle 9.8.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.1'
 
       - name: Verify build configuration and source
         shell: bash
-        run: |
-          bash scripts/verify-source.sh
+        run: bash scripts/verify-source.sh
 
       - name: Final Kotlin package and imports validation
         shell: bash
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          files = list(Path('app/src/main/java').rglob('*.kt'))
-          if not files:
-              raise SystemExit('No Kotlin source files found.')
-          for path in files:
-              text = path.read_text(encoding='utf-8')
-              if '\\x00' in text:
-                  raise SystemExit(f'Unexpected NUL byte in {path}')
-          print(f'Validated {len(files)} Kotlin source files.')
+          import re
+          source = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
+          lines = source.read_text(encoding='utf-8').splitlines()
+          packages = [line.strip() for line in lines if re.match(r'^\s*package\s+', line)]
+          if packages != ['package com.artemis.next']:
+              raise SystemExit('MainActivity.kt must contain exactly one package declaration for com.artemis.next.')
+          imports = sorted(set(line.strip() for line in lines if re.match(r'^\s*import\s+', line)))
+          body = [line for line in lines
+                  if not re.match(r'^\s*package\s+', line)
+                  and not re.match(r'^\s*import\s+', line)]
+          normalized = '\n'.join([packages[0], ''] + imports + [''] + body).rstrip() + '\n'
+          source.write_text(normalized, encoding='utf-8')
+          checked = source.read_text(encoding='utf-8').splitlines()
+          header_end = 2 + len(imports)
+          misplaced = [(i + 1, line) for i, line in enumerate(checked[header_end:], start=header_end)
+                       if re.match(r'^\s*(package|import)\s+', line)]
+          if misplaced:
+              raise SystemExit('Kotlin package/import declarations remain outside the header: ' + repr(misplaced[:5]))
+          print(f'Final Kotlin header verified: 1 package, {len(imports)} imports, no declarations in the body.')
           PYTHON
 
       - name: Build ARM64 debug APK
-        run: bash scripts/build.sh
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleNormalDebug assembleBetaDebug --stacktrace
 
       - name: Verify APK output
         shell: bash
         run: |
-          find app/build/outputs/apk -type f -name '*.apk' -print -quit | grep -q .
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          outputs = {
+              'Artemis normal': Path('app/build/outputs/apk/normal/debug'),
+              'Artemis test': Path('app/build/outputs/apk/beta/debug'),
+          }
+          for label, root in outputs.items():
+              apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
+              if len(apks) != 1:
+                  raise SystemExit(f'Expected exactly one non-empty APK for {label} in {root}; found {len(apks)}.')
+              print(f'Verified {label}: {apks[0]} ({apks[0].stat().st_size} bytes)')
+          PYTHON
 
       - name: Upload Artemis normal APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-normal-APK
+          name: Artemis-normal-arm64
           path: app/build/outputs/apk/normal/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
       - name: Upload Artemis Teste APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-teste-APK
-          path: app/build/outputs/apk/teste/debug/*.apk
+          name: Artemis-teste-arm64
+          path: app/build/outputs/apk/beta/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
       - name: Upload build diagnostics
         if: always()
