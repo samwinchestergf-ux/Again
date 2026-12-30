@@ -17,10 +17,7 @@ jobs:
         with:
           name: Artemis-source-code
           path: |
-            Artemis-source-code-cleaned.zip
-            Artemis-source-code-updated.zip
-            Artemis_*_SOURCE.zip
-            Artemis_*_Source.zip
+            *.zip
           if-no-files-found: ignore
           retention-days: 7
 
