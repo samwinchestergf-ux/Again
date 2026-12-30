@@ -12,7 +12,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Upload Artemis source ZIP
+      - name: Upload optional Artemis source ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Artemis-source-code
@@ -21,7 +21,7 @@ jobs:
             Artemis-source-code-updated.zip
             Artemis_*_SOURCE.zip
             Artemis_*_Source.zip
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: Set up JDK 21
