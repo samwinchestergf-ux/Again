@@ -685,75 +685,7 @@ if '        SettingSection("Biblioteca", Icons.Default.VideoLibrary, "Catálogos
 else:
     print("Skipping optional metadata settings injection: current Settings layout has no legacy section list.")
 
-# Apply the approved Artemis bottom navigation design.
-# Use the approved compact icon-and-label glass navigation.
-main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
-m = main.read_text(encoding="utf-8")
-nav_start = m.find("@Composable\nprivate fun ArtemisGlassBottomBar(")
-nav_end = m.find("\n\n@Composable\nprivate fun ConnectionStatusPage", nav_start)
-if nav_start < 0 or nav_end < 0:
-    raise SystemExit("Could not locate Artemis glass bottom navigation function.")
-nav = r'''@Composable
-private fun ArtemisGlassBottomBar(
-    modifier: Modifier = Modifier,
-    dark: Boolean, accent: Color, fg: Color, selected: String, showMore: Boolean,
-    onSelect: (String) -> Unit, onMoreItem: (String) -> Unit
-) {
-    val navItems = listOf("Home", "Media", "TV", "Mais")
-    val glass = if (dark) Color(0x991B1D21) else Color(0xBFF4F4F4)
-    val outline = if (dark) Color(0xFF89929B) else Color(0xFF747C84)
-    val inactive = if (dark) Color(0xFFE0E2E5) else Color(0xFF414449)
-    Box(
-        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(72.dp)
-                .clip(RoundedCornerShape(38.dp))
-                .background(glass)
-                .then(Modifier.border(androidx.compose.foundation.BorderStroke(1.5.dp, outline), RoundedCornerShape(38.dp)))
-                .padding(horizontal = 7.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            navItems.forEach { label ->
-                val active = selected == label
-                val navIcon = when (label) {
-                    "Home" -> Icons.Default.Home
-                    "Media" -> Icons.Default.MovieCreation
-                    "TV" -> Icons.Default.Tv
-                    else -> Icons.Default.Settings
-                }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(30.dp))
-                            .background(if (active) Color(0xFF34414A) else Color.Transparent)
-                            .clickable { onSelect(label) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(navIcon, contentDescription = label, tint = Color.White,
-                            modifier = Modifier.size(if (active) 30.dp else 27.dp))
-                        Spacer(Modifier.height(2.dp))
-                        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                    }
-                    if (label == "Mais") DropdownMenu(expanded = showMore, onDismissRequest = { onSelect("Mais") }) {
-                        listOf("Definições", "Servidores", "Utilizadores", "Favoritos", "Histórico", "Pesquisa").forEach { item ->
-                            DropdownMenuItem(text = { Text(item) }, onClick = { onMoreItem(item) })
-                        }
-                    }
-                }
-            }
-        }
-    }
-}'''
-m = m[:nav_start] + nav + m[nav_end:]
-if '"Media" -> Icons.Default.Movie' not in nav or 'else -> Icons.Default.Settings' not in nav:
-    raise SystemExit("Bottom navigation icon validation failed: expected Movie and Settings icons.")
-main.write_text(m, encoding="utf-8")
-print("Applied neutral glass bottom navigation with filled Home, MovieCreation clapboard, TV and Settings icons.")
-
+# Preserve the bottom navigation implementation supplied by the selected SOURCE ZIP.
 
 # Ensure imports required by the approved glass navigation and TMDB settings page.
 main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
