@@ -120,7 +120,7 @@ jobs:
               }
               '''
               # Insert immediately after defaultConfig, independent of formatting.
-              match = re.search(r'(?m)^    defaultConfig\\s*\\{', text)
+          match = re.search(r'(?m)^\s*defaultConfig\s*\{', text)
               if not match:
                   raise SystemExit("Gradle defaultConfig block not found")
               depth = 1
@@ -132,13 +132,13 @@ jobs:
                   j += 1
               if depth:
                   raise SystemExit("Gradle defaultConfig braces are unbalanced")
-              text = text[:j] + "\\n" + block + text[j:]
+          text = text[:j] + "\n" + block + text[j:]
               gradle.write_text(text, encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
           xml = manifest.read_text(encoding='utf-8')
           # Repair literal backslash-n sequences accidentally written into XML.
-          xml = xml.replace('\\\\n', '\\n')
+          xml = xml.replace('\\n', '\n')
           xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
           manifest.write_text(xml, encoding='utf-8')
 
