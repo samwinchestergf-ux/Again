@@ -176,6 +176,157 @@ jobs:
           print('Verified both themes: charcoal/light frosted glass with high-opacity frosted glass; dark-theme white controls; light-theme dark controls; selected pill remains dark with white controls.')
           PYTHON
 
+      - name: Implement selectable bottom navigation styles A C and D
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
+          s = p.read_text(encoding='utf-8')
+
+          # Persisted style is read by the navigation and edited in Appearance.
+          call = 'dark = dark, accent = accent, fg = fg,'
+          if call not in s:
+              raise SystemExit('Bottom navigation call signature not found.')
+          s = s.replace(call, call + '\\n                style = prefs.getString("bottom_nav_style", "D") ?: "D",', 1)
+
+          signature = 'dark: Boolean, accent: Color, fg: Color, selected: String,'
+          if signature not in s:
+              raise SystemExit('Bottom navigation function signature not found.')
+          s = s.replace(signature, 'dark: Boolean, accent: Color, fg: Color, selected: String, style: String = "D",', 1)
+
+          # Add the setting row to the Appearance section and a compact selector.
+          old_options = '"Layout para telemóvel" to "Barra inferior", "Layout para TV/tablet"'
+          if old_options in s:
+              s = s.replace(old_options, '"Layout para telemóvel" to "Barra inferior", "Estilo da barra" to (prefs.getString("bottom_nav_style", "D") ?: "D"), "Layout para TV/tablet"', 1)
+          elif '"Estilo da barra" to' not in s:
+              raise SystemExit('Appearance options insertion point not found.')
+
+          setting_anchor = '                item { AccentColorSetting(prefs, fg, muted, surface, accent, onAccent) }'
+          if 'BottomNavigationStyleSetting(' not in s:
+              if setting_anchor not in s:
+                  raise SystemExit('Appearance settings insertion point not found.')
+              s = s.replace(setting_anchor, '                item { BottomNavigationStyleSetting(prefs, fg, muted, surface) }\\n' + setting_anchor, 1)
+
+          # Replace the existing single glass bar with three genuinely distinct treatments.
+          start = s.find('    val navItems = listOf("Home", "Media", "TV", "Mais")', s.find('private fun ArtemisGlassBottomBar'))
+          end = s.find('\\n}\\n\\n@Composable', start)
+          if start < 0 or end < 0:
+              raise SystemExit('Could not locate complete ArtemisGlassBottomBar body.')
+          body = '''    val navItems = listOf("Home", "Media", "TV", "Mais")
+              val outerShape = when (style) {
+                  "A" -> RoundedCornerShape(28.dp)
+                  "C" -> RoundedCornerShape(22.dp)
+                  else -> RoundedCornerShape(32.dp)
+              }
+              val outerModifier = when (style) {
+                  "C" -> Modifier.fillMaxWidth(.90f).height(70.dp)
+                  "A" -> Modifier.fillMaxWidth(.94f).height(76.dp)
+                  else -> Modifier.fillMaxWidth(.94f).height(78.dp)
+              }
+              Box(
+                  modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 7.dp),
+                  contentAlignment = Alignment.Center
+              ) {
+                  Row(
+                      modifier = outerModifier
+                          .clip(outerShape)
+                          .then(if (style == "C") Modifier else Modifier.border(1.dp, if (dark) Color(0xFF68727B) else Color(0xFF8A9299), outerShape))
+                          .background(
+                              when (style) {
+                                  "A" -> if (dark) Color(0xF21A2026) else Color(0xF2F4F5F6)
+                                  "C" -> if (dark) Color(0xF20D1116) else Color(0xF2FFFFFF)
+                                  else -> if (dark) Color(0xF211161C) else Color(0xF2F4F5F6)
+                              }
+                          )
+                          .padding(horizontal = if (style == "C") 5.dp else 7.dp, vertical = 5.dp),
+                      horizontalArrangement = Arrangement.spacedBy(if (style == "C") 2.dp else 4.dp),
+                      verticalAlignment = Alignment.CenterVertically
+                  ) {
+                      navItems.forEach { label ->
+                          val active = selected == label
+                          val navIcon = when (label) {
+                              "Home" -> HomeArtemisIcon
+                              "Media" -> MediaStackArtemisIcon
+                              "TV" -> TelevisionArtemisIcon
+                              else -> Icons.Default.MoreHoriz
+                          }
+                          val idle = if (dark) Color(0xFFE7EAED) else Color(0xFF252B31)
+                          val activeFg = Color.White
+                          val activeBg = when (style) {
+                              "A" -> if (dark) Color(0xFF35404A) else Color(0xFF303A43)
+                              "C" -> if (dark) Color(0xFF303A43) else Color(0xFF303A43)
+                              else -> if (dark) Color(0xFF303A43) else Color(0xFF303A43)
+                          }
+                          Column(
+                              Modifier.weight(1f).fillMaxHeight()
+                                  .clip(RoundedCornerShape(if (style == "C") 18.dp else 25.dp))
+                                  .then(
+                                      when (style) {
+                                          "A" -> Modifier.background(if (active) activeBg else Color.Transparent)
+                                          "C" -> Modifier.background(if (active) activeBg else Color.Transparent)
+                                          else -> Modifier.background(if (active) activeBg else Color.Transparent)
+                                      }
+                                  )
+                                  .clickable { onSelect(label) },
+                              horizontalAlignment = Alignment.CenterHorizontally,
+                              verticalArrangement = Arrangement.Center
+                          ) {
+                              val iconSize by animateDpAsState(if (active) 29.dp else 22.dp, tween(190), label = "navIcon-$style-$label")
+                              Icon(navIcon, contentDescription = label, tint = if (active) activeFg else idle, modifier = Modifier.size(iconSize))
+                              if (style != "C" || !active) {
+                                  Spacer(Modifier.height(2.dp))
+                                  Text(label, color = if (active) activeFg else idle, style = MaterialTheme.typography.labelSmall, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                              }
+                              if (style == "C") {
+                                  Spacer(Modifier.height(2.dp))
+                                  Box(Modifier.width(if (active) 22.dp else 5.dp).height(3.dp).clip(RoundedCornerShape(50)).background(if (active) Color.White else idle.copy(alpha = .38f)))
+                              }
+                          }
+                      }
+                  }
+              }'''
+          s = s[:start] + body + s[end:]
+
+          # Insert the selector composable once.
+          anchor = '@Composable\\nprivate fun ConnectionStatusPage'
+          if 'private fun BottomNavigationStyleSetting(' not in s:
+              idx = s.find(anchor)
+              if idx < 0:
+                  raise SystemExit('Could not locate composable insertion point.')
+              component = '''@Composable
+          private fun BottomNavigationStyleSetting(prefs: android.content.SharedPreferences, fg: Color, muted: Color, surface: Color) {
+              var selected by remember { mutableStateOf(prefs.getString("bottom_nav_style", "D") ?: "D") }
+              Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(14.dp)) {
+                  Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                      Text("Estilo da barra de navegação", color = fg, fontWeight = FontWeight.SemiBold)
+                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                          listOf("A" to "Cápsula", "C" to "Dock", "D" to "Glass").forEach { (key, label) ->
+                              FilterChip(
+                                  selected = selected == key,
+                                  onClick = { selected = key; prefs.edit().putString("bottom_nav_style", key).apply() },
+                                  label = { Text("$key · $label", maxLines = 1) },
+                                  modifier = Modifier.weight(1f)
+                              )
+                          }
+                      }
+                  }
+              }
+          }
+
+          '''
+              s = s[:idx] + component + s[idx:]
+
+          p.write_text(s, encoding='utf-8')
+          # Verify all required hooks and variants exist in the source that Gradle will compile.
+          check = p.read_text(encoding='utf-8')
+          required = ['style = prefs.getString("bottom_nav_style"', 'private fun BottomNavigationStyleSetting(', 'when (style)', '"A" ->', '"C" ->', 'else ->']
+          missing = [x for x in required if x not in check]
+          if missing:
+              raise SystemExit('Navigation style verification failed: ' + ', '.join(missing))
+          print('Implemented selectable A/C/D navigation styles and persisted Appearance preference.')
+          PYTHON
+
       - name: Configure installable Artemis editions
         shell: bash
         run: |
