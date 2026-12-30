@@ -932,3 +932,21 @@ if _anchor in _media_text:
     _media_text = _media_text.replace(_anchor, _block, 1)
 _media_main.write_text(_media_text, encoding='utf-8')
 print('Applied visible A/B/C selector in Settings > Appearance.')
+
+
+# Final Kotlin header normalization. Earlier workflow patches can prepend generated
+# declarations before the package line; Kotlin requires package/imports before all code.
+_main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
+_lines = _main.read_text(encoding="utf-8").splitlines()
+_package = [line.strip() for line in _lines if line.strip().startswith("package ") and line.strip().endswith("com.artemis.next")]
+if len(_package) != 1:
+    raise SystemExit("MainActivity.kt must contain exactly one Artemis package declaration.")
+_imports = sorted(set(line.strip() for line in _lines if line.strip().startswith("import ")))
+_body = [line for line in _lines if not (line.strip().startswith("package ") and line.strip().endswith("com.artemis.next")) and not line.strip().startswith("import ")]
+_normalized = _package + [""] + _imports + [""] + body if False else None
+_normalized = "\\n".join(_package + [""] + _imports + [""] + _body).rstrip() + "\\n"
+_main.write_text(_normalized, encoding="utf-8")
+_check = _main.read_text(encoding="utf-8").splitlines()
+if not _check or not _check[0].startswith("package ") or any(line.strip().startswith("import ") for line in _check[len(_imports)+2:]):
+    raise SystemExit("MainActivity.kt Kotlin package/import header normalization failed.")
+print("Normalized MainActivity.kt: package and all imports are at the file header.")
