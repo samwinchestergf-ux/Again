@@ -113,7 +113,7 @@ jobs:
               lines[i] = lines[i].replace('public fun schedule(', 'internal fun schedule(', 1)
           elif 'fun schedule(' in lines[i] and not lines[i].lstrip().startswith('internal fun schedule('):
               lines[i] = lines[i].replace('fun schedule(', 'internal fun schedule(', 1)
-          source.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+          source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
           if 'internal fun schedule(' not in lines[i]:
               raise SystemExit('DVR schedule visibility change was not applied.')
           print(f'DVR schedule visibility fixed at line {i+1}: internal.')
