@@ -63,17 +63,38 @@ jobs:
               unpack = Path(os.environ['RUNNER_TEMP']) / 'artemis-source'
               shutil.rmtree(unpack, ignore_errors=True)
               unpack.mkdir(parents=True)
-              with ZipFile(archives[0]) as zf:
-                  root = unpack.resolve()
-                  for info in zf.infolist():
-                      target = (unpack / info.filename).resolve()
-                      if target != root and root not in target.parents:
-                          raise SystemExit(f'Unsafe path in source ZIP: {info.filename}')
-                  zf.extractall(unpack)
-
-              settings_files = list(unpack.rglob('settings.gradle.kts'))
+              # Some supplied packages are wrappers containing the actual project ZIP.
+              # Unpack nested ZIPs safely until the Android project root is found.
+              pending = [(archives[0], unpack)]
+              extracted = set()
+              settings_files = []
+              depth = 0
+              while pending and not settings_files:
+                  archive, destination = pending.pop(0)
+                  if archive in extracted:
+                      continue
+                  extracted.add(archive)
+                  destination.mkdir(parents=True, exist_ok=True)
+                  with ZipFile(archive) as zf:
+                      root = destination.resolve()
+                      for info in zf.infolist():
+                          target = (destination / info.filename).resolve()
+                          if target != root and root not in target.parents:
+                              raise SystemExit(f'Unsafe path in source ZIP: {info.filename}')
+                      zf.extractall(destination)
+                  settings_files = list(destination.rglob('settings.gradle.kts'))
+                  if settings_files:
+                      break
+                  nested = sorted(p for p in destination.rglob('*.zip') if p.is_file())
+                  if nested:
+                      depth += 1
+                      if depth > 4:
+                          raise SystemExit('Nested source ZIP depth exceeded the safety limit.')
+                      for index, nested_archive in enumerate(nested):
+                          nested_dest = destination / f'_nested_source_{depth}_{index}'
+                          pending.append((nested_archive, nested_dest))
               if len(settings_files) != 1:
-                  raise SystemExit(f'Expected one settings.gradle.kts in source ZIP; found {len(settings_files)}.')
+                  raise SystemExit(f'Expected one settings.gradle.kts in source ZIP (including nested archives); found {len(settings_files)}.')
               project = settings_files[0].parent
               if not (project / 'app').is_dir():
                   raise SystemExit('Source ZIP project root has no app/ directory.')
