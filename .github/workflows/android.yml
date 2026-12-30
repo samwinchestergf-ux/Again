@@ -108,7 +108,7 @@ jobs:
           start = source.find(marker)
           if start < 0:
               raise SystemExit('SettingsLandingPage function not found.')
-          end = source.find('\\n@Composable', start + len(marker))
+          end = source.find('\n@Composable', start + len(marker))
           if end < 0:
               end = len(source)
           block = source[start:end]
@@ -136,8 +136,8 @@ jobs:
           text = source.read_text(encoding='utf-8')
           # Apply 85% alpha to both glass surfaces (0xD9 = 85%).
           text, dark_count = re.subn(
-              r'if \(dark\) listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)\\s*else listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)',
-              'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))\\n                        else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))',
+              r'if \(dark\) listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)\s*else listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)',
+              'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))\n                        else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))',
               text, count=1
           )
           if dark_count == 0:
@@ -154,7 +154,7 @@ jobs:
           needle = '                    val active = selected == label'
           if needle not in text:
               raise SystemExit('Navigation selected-state declaration not found.')
-          text = text.replace(needle, needle + '\\n                    val itemFg = if (dark || active) Color.White else Color(0xFF20252A)', 1)
+          text = text.replace(needle, needle + '\n                    val itemFg = if (dark || active) Color.White else Color(0xFF20252A)', 1)
           text = text.replace('Icon(navIcon, contentDescription = label, tint = fg, modifier = Modifier.size(iconSize))',
                               'Icon(navIcon, contentDescription = label, tint = itemFg, modifier = Modifier.size(iconSize))', 1)
           text = text.replace('Text(label, color = fg, style = MaterialTheme.typography.labelSmall',
@@ -215,7 +215,7 @@ jobs:
               gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
-          xml = manifest.read_text(encoding='utf-8').replace('\\\\n', '\\n')
+          xml = manifest.read_text(encoding='utf-8').replace('\\\n', '\n')
           xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
           manifest.write_text(xml, encoding='utf-8')
           ET.parse(manifest)
@@ -268,7 +268,7 @@ jobs:
               lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
               hits = [i for i, line in enumerate(lines) if any(n in line for n in needles)]
               if hits:
-                  print('\\n===== ' + str(path) + ' =====')
+                  print('\n===== ' + str(path) + ' =====')
                   shown = set()
                   for i in hits:
                       for j in range(max(0, i-8), min(len(lines), i+16)):
