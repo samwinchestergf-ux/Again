@@ -135,12 +135,30 @@ jobs:
           text = source.read_text(encoding='utf-8')
           replacements = [
               ('Color(0xF01B2229), Color(0xE9151B21), Color(0xF01B2229)',
-               'Color(0xFA11161C), Color(0xF811161C), Color(0xFA11161C)'),
-              ('if (dark) .24f else .62f', 'if (dark) .96f else .96f'),
-              ('if (dark) .10f else .32f', 'if (dark) .96f else .96f'),
+               'Color(0xD911161C), Color(0xD911161C), Color(0xD911161C)'),
+              ('Color(0xFA11161C), Color(0xF811161C), Color(0xFA11161C)',
+               'Color(0xD911161C), Color(0xD911161C), Color(0xD911161C)'),
+              ('if (dark) .24f else .62f', 'if (dark) .08f else .62f'),
+              ('if (dark) .96f else .96f', 'if (dark) .08f else .96f'),
               ('Color.White.copy(alpha = .11f), Color.Transparent',
                'Color.White.copy(alpha = .04f), Color.Transparent'),
           ]
+          # Add a restrained blur to the glass sheen while preserving the approved border and controls.
+          blur_import = 'import androidx.compose.ui.draw.blur'
+          lines = text.splitlines()
+          if blur_import not in lines:
+              package_index = next((i for i, line in enumerate(lines) if line.startswith('package ')), None)
+              if package_index is None:
+                  raise SystemExit('MainActivity package declaration not found.')
+              lines.insert(package_index + 1, '')
+              lines.insert(package_index + 2, blur_import)
+              text = '\\n'.join(lines) + '\\n'
+          if '.background(\\n                androidx.compose.ui.graphics.Brush.verticalGradient(' in text and '.blur(10.dp)' not in text:
+              text = text.replace(
+                  'Box(Modifier.fillMaxSize().padding(1.dp).clip(RoundedCornerShape(31.dp)).background(',
+                  'Box(Modifier.fillMaxSize().padding(1.dp).clip(RoundedCornerShape(31.dp)).blur(10.dp).background(',
+                  1
+              )
           changed = 0
           for old, new in replacements:
               if old in text:
@@ -152,7 +170,10 @@ jobs:
                   print('Not present; leaving unchanged:', old)
           if changed:
               source.write_text(text, encoding='utf-8')
-          print(f'Navigation opacity patch complete; {changed} replacement(s) applied.')
+          if 'Color(0xD911161C)' not in text or 'blur(10.dp)' not in text or 'import androidx.compose.ui.draw.blur' not in text:
+              raise SystemExit('Glass navigation finish verification failed.')
+          source.write_text(text, encoding='utf-8')
+          print(f'Navigation glass finish verified: charcoal surface at 85% opacity, soft 10.dp sheen blur; {changed} replacement(s) applied.')
           PYTHON
 
       - name: Configure installable Artemis editions
