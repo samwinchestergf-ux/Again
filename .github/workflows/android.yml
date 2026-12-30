@@ -195,9 +195,14 @@ jobs:
                               shown.add(j)
           PYTHON
 
-      - name: Apply PLEZY-inspired server management UI
+      - name: Apply PLEZY-inspired server management UI when override is available
         shell: bash
-        run: python3 overrides/apply_server_management_reference.py
+        run: |
+          if [ -f overrides/apply_server_management_reference.py ]; then
+            python3 overrides/apply_server_management_reference.py
+          else
+            echo "Server management override is not part of this source package; preserving the supplied source implementation."
+          fi
 
       - name: Fix delegated editingServer smart cast
         shell: bash
