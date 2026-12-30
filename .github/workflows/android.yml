@@ -188,7 +188,7 @@ jobs:
           call = 'dark = dark, accent = accent, fg = fg,'
           if call not in s:
               raise SystemExit('Bottom navigation call signature not found.')
-          s = s.replace(call, call + '\\n                style = prefs.getString("bottom_nav_style", "D") ?: "D",', 1)
+          s = s.replace(call, call + '\n                style = prefs.getString("bottom_nav_style", "D") ?: "D",', 1)
 
           signature = 'dark: Boolean, accent: Color, fg: Color, selected: String,'
           if signature not in s:
@@ -206,11 +206,11 @@ jobs:
           if 'BottomNavigationStyleSetting(' not in s:
               if setting_anchor not in s:
                   raise SystemExit('Appearance settings insertion point not found.')
-              s = s.replace(setting_anchor, '                item { BottomNavigationStyleSetting(prefs, fg, muted, surface) }\\n' + setting_anchor, 1)
+              s = s.replace(setting_anchor, '                item { BottomNavigationStyleSetting(prefs, fg, muted, surface) }\n' + setting_anchor, 1)
 
           # Replace the existing single glass bar with three genuinely distinct treatments.
           start = s.find('    val navItems = listOf("Home", "Media", "TV", "Mais")', s.find('private fun ArtemisGlassBottomBar'))
-          end = s.find('\\n}\\n\\n@Composable', start)
+          end = s.find('\n}\n\n@Composable', start)
           if start < 0 or end < 0:
               raise SystemExit('Could not locate complete ArtemisGlassBottomBar body.')
           body = '''    val navItems = listOf("Home", "Media", "TV", "Mais")
@@ -289,7 +289,7 @@ jobs:
           s = s[:start] + body + s[end:]
 
           # Insert the selector composable once.
-          anchor = '@Composable\\nprivate fun ConnectionStatusPage'
+          anchor = '@Composable\nprivate fun ConnectionStatusPage'
           if 'private fun BottomNavigationStyleSetting(' not in s:
               idx = s.find(anchor)
               if idx < 0:
@@ -366,7 +366,7 @@ jobs:
               gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
-          xml = manifest.read_text(encoding='utf-8').replace('\\\n', '\n')
+          xml = manifest.read_text(encoding='utf-8').replace('\\n', '\n')
           xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
           manifest.write_text(xml, encoding='utf-8')
           ET.parse(manifest)
