@@ -16,7 +16,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Artemis-source-code
-          path: Artemis_Build330_MORE_DIRECT_SETTINGS_SOURCE.zip
+          path: Artemis_*_SOURCE.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -32,13 +32,12 @@ jobs:
           python3 - <<'PYTHON'
           from pathlib import Path
           from zipfile import ZipFile
-          import os, shutil
+          import os, shutil, re
 
           workspace = Path(os.environ['GITHUB_WORKSPACE']).resolve()
           if (workspace / 'settings.gradle.kts').is_file() and (workspace / 'app').is_dir():
               print('Android project found at repository root.')
           else:
-              import re
               archives = sorted(p for p in workspace.glob('*')
                                 if p.is_file() and p.name.lower().endswith('.zip')
                                 and 'source' in p.name.lower())
@@ -46,7 +45,7 @@ jobs:
                   raise SystemExit('No SOURCE ZIP found in repository root.')
               if len(archives) > 1:
                   def build_number(path):
-                      match = re.search(r'Build(\\d+)', path.name, re.IGNORECASE)
+                      match = re.search(r'Build(\d+)', path.name, re.IGNORECASE)
                       return int(match.group(1)) if match else -1
                   ranked = sorted(((build_number(p), p) for p in archives),
                                   key=lambda item: (item[0], item[1].name))
@@ -116,8 +115,7 @@ jobs:
 
       - name: Apply PLEZY-inspired server management UI
         shell: bash
-        run: |
-          python3 overrides/apply_server_management_reference.py
+        run: python3 overrides/apply_server_management_reference.py
 
       - name: Supply required More navigation arguments
         shell: bash
@@ -136,14 +134,13 @@ jobs:
           if call_end < 0:
               raise SystemExit('Could not locate end of bottom navigation call')
           if 'showMore =' not in s[start:call_end]:
-              line_start = s.rfind('\n', 0, pos) + 1
+              line_start = s.rfind('\\n', 0, pos) + 1
               indent = s[line_start:pos]
-              addition = ('showMore = false,\n' + indent +
-                          'onMoreItem = { item -> settingsSection = item; page = "Definições"; showMore = false },\n' +
+              addition = ('showMore = false,\\n' + indent +
+                          'onMoreItem = { item -> settingsSection = item; page = "Definições"; showMore = false },\\n' +
                           indent)
               s = s[:pos] + addition + s[pos:]
           p.write_text(s, encoding='utf-8')
-          print('Bottom navigation call now supplies showMore and onMoreItem.')
           PYTHON
 
       - name: Fix delegated editingServer smart cast
@@ -151,7 +148,6 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-
           source = Path('app/src/main/java/com/artemis/next/ServerManager.kt')
           if not source.is_file():
               raise SystemExit(f'Required Kotlin source not found: {source}')
@@ -159,13 +155,7 @@ jobs:
           old = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer.kind}") },'
           new = 'title = { Text(if (editingServer == null) kind else "Editar servidor · ${editingServer?.kind.orEmpty()}") },'
           if old in text:
-              text = text.replace(old, new, 1)
-              source.write_text(text, encoding='utf-8')
-              print('Applied delegated-property smart-cast fix in ServerManager.kt.')
-          elif new in text:
-              print('ServerManager.kt already contains the smart-cast fix.')
-          else:
-              print('Legacy AlertDialog title is absent; the full-screen server form does not need this smart-cast fix.')
+              source.write_text(text.replace(old, new, 1), encoding='utf-8')
           PYTHON
 
       - name: Apply missing Compose layout import
@@ -173,27 +163,20 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-
           source = Path('app/src/main/java/com/artemis/next/IptvPlayerActivity.kt')
-          if not source.is_file():
-              raise SystemExit(f'Required Kotlin source not found: {source}')
-
           text = source.read_text(encoding='utf-8')
           required = 'import androidx.compose.foundation.layout.heightIn'
           if required not in text.splitlines():
               lines = text.splitlines()
               package_index = next((i for i, line in enumerate(lines) if line.startswith('package ')), None)
               if package_index is None:
-                  raise SystemExit(f'Package declaration not found in {source}')
+                  raise SystemExit('Package declaration not found')
               insert_at = package_index + 1
               while insert_at < len(lines) and not lines[insert_at].strip():
                   insert_at += 1
               lines.insert(insert_at, '')
               lines.insert(insert_at + 1, required)
-              source.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-              print(f'Added missing import to {source}.')
-          else:
-              print(f'Import already present in {source}; no change needed.')
+              source.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
           PYTHON
 
       - name: Verify corrected UI source is present
@@ -223,7 +206,6 @@ jobs:
       - name: Diagnose generated server form source
         shell: bash
         run: |
-          echo '--- ServerManager.kt 630-655 ---'
           nl -ba app/src/main/java/com/artemis/next/ServerManager.kt | sed -n '630,655p'
 
       - name: Set up Gradle 9.8.1
@@ -239,8 +221,6 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          # GitHub-hosted runners have more RAM than the 4 GB local build target.
-          # Raise the CI-only Gradle heap for APK compression/packaging; keep gradle.properties unchanged.
           ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleDebug --stacktrace
 
       - name: Verify APK output
