@@ -99,23 +99,26 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          import re
 
           matches = []
           for path in Path('app/src/main/java').rglob('*.kt'):
               source = path.read_text(encoding='utf-8')
               if 'Sobre' not in source:
                   continue
-              for match in re.finditer(r'LazyColumn\\s*\\(', source):
-                  nearby = source[max(0, match.start()-12000):match.start()+12000]
+              pos = 0
+              while True:
+                  pos = source.find('LazyColumn(', pos)
+                  if pos < 0:
+                      break
+                  nearby = source[max(0, pos-12000):pos+12000]
                   if 'Sobre' in nearby:
-                      matches.append((path, source, match.end()))
+                      matches.append((path, source, pos + len('LazyColumn(')))
+                  pos += len('LazyColumn(')
           if len(matches) != 1:
               raise SystemExit(f'Expected one Settings LazyColumn near Sobre; found {len(matches)}.')
           path, source, insert_at = matches[0]
-          head = source[insert_at:insert_at+1200]
-          if 'contentPadding' in head:
-              raise SystemExit('Settings LazyColumn already has contentPadding; refusing an unsafe duplicate.')
+          if 'contentPadding' in source[insert_at:insert_at+1600]:
+              raise SystemExit('Settings LazyColumn already has contentPadding; refusing duplicate.')
           addition = chr(10) + '    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 112.dp),'
           path.write_text(source[:insert_at] + addition + source[insert_at:], encoding='utf-8')
           print(f'Added 112.dp scrollable bottom padding: {path}')
