@@ -94,6 +94,24 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Fix DVR schedule API visibility
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          source = Path('app/src/main/java/com/artemis/next/ArtemisDvrService.kt')
+          if not source.is_file():
+              raise SystemExit(f'Required DVR source not found: {source}')
+          text = source.read_text(encoding='utf-8')
+          pattern = r'(?m)^        fun schedule\\(context: Context, channel: IptvChannel, programme: EpgProgramme, series: Boolean = false\\)'
+          updated, count = re.subn(pattern, '        internal fun schedule(context: Context, channel: IptvChannel, programme: EpgProgramme, series: Boolean = false)', text)
+          if count != 1:
+              raise SystemExit(f'Expected exactly one DVR schedule declaration to fix; found {count}.')
+          source.write_text(updated, encoding='utf-8')
+          print('DVR schedule API visibility fixed: schedule is internal.')
+          PYTHON
+
       - name: Inspect More and Settings navigation source
         shell: bash
         run: |
