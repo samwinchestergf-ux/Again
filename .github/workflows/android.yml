@@ -101,7 +101,7 @@ jobs:
           from pathlib import Path
           gradle = Path('app/build.gradle.kts')
           text = gradle.read_text(encoding='utf-8')
-          marker = '    }\\n\\n    buildFeatures'
+          marker = '    }' + chr(10) + chr(10) + '    buildFeatures'
           flavors = '''    }
 
     flavorDimensions += "edition"
