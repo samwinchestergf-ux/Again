@@ -119,6 +119,28 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Add password visibility icon imports
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          source = Path('app/src/main/java/com/artemis/next/ServerManager.kt')
+          text = source.read_text(encoding='utf-8')
+          imports = [
+              'import androidx.compose.material.icons.filled.Visibility',
+              'import androidx.compose.material.icons.filled.VisibilityOff',
+          ]
+          missing = [item for item in imports if item not in text.splitlines()]
+          if missing:
+              lines = text.splitlines()
+              package_index = next((i for i, line in enumerate(lines) if line.startswith('package ')), None)
+              if package_index is None:
+                  raise SystemExit('ServerManager package declaration not found.')
+              lines[package_index + 1:package_index + 1] = [''] + missing
+              source.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+          print('Password visibility icon imports verified.')
+          PYTHON
+
       - name: Repair malformed IPTV settings line in Kotlin source
         shell: bash
         run: |
