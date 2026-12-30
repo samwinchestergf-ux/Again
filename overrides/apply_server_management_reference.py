@@ -943,8 +943,7 @@ if len(_package) != 1:
     raise SystemExit("MainActivity.kt must contain exactly one Artemis package declaration.")
 _imports = sorted(set(line.strip() for line in _lines if line.strip().startswith("import ")))
 _body = [line for line in _lines if not (line.strip().startswith("package ") and line.strip().endswith("com.artemis.next")) and not line.strip().startswith("import ")]
-_normalized = _package + [""] + _imports + [""] + body if False else None
-_normalized = "\\n".join(_package + [""] + _imports + [""] + _body).rstrip() + "\\n"
+_normalized = "\n".join(_package + [""] + _imports + [""] + _body).rstrip() + "\n"
 _main.write_text(_normalized, encoding="utf-8")
 _check = _main.read_text(encoding="utf-8").splitlines()
 if not _check or not _check[0].startswith("package ") or any(line.strip().startswith("import ") for line in _check[len(_imports)+2:]):
