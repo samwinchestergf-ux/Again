@@ -16,7 +16,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Artemis-source-code
-          path: Artemis_*_SOURCE.zip
+          path: |
+            Artemis_*_SOURCE.zip
+            Artemis_*_Source.zip
           if-no-files-found: error
           retention-days: 7
 
