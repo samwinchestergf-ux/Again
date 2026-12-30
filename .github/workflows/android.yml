@@ -100,28 +100,28 @@ jobs:
           python3 - <<'PYTHON'
           from pathlib import Path
 
-          matches = []
-          for path in Path('app/src/main/java').rglob('*.kt'):
-              source = path.read_text(encoding='utf-8')
-              if 'Sobre' not in source:
-                  continue
-              pos = 0
-              while True:
-                  pos = source.find('LazyColumn(', pos)
-                  if pos < 0:
-                      break
-                  nearby = source[max(0, pos-12000):pos+12000]
-                  if 'Sobre' in nearby:
-                      matches.append((path, source, pos + len('LazyColumn(')))
-                  pos += len('LazyColumn(')
-          if len(matches) != 1:
-              raise SystemExit(f'Expected one Settings LazyColumn near Sobre; found {len(matches)}.')
-          path, source, insert_at = matches[0]
-          if 'contentPadding' in source[insert_at:insert_at+1600]:
-              raise SystemExit('Settings LazyColumn already has contentPadding; refusing duplicate.')
-          addition = chr(10) + '    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 112.dp),'
-          path.write_text(source[:insert_at] + addition + source[insert_at:], encoding='utf-8')
-          print(f'Added 112.dp scrollable bottom padding: {path}')
+          path = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
+          if not path.is_file():
+              raise SystemExit(f'Settings source not found: {path}')
+          source = path.read_text(encoding='utf-8')
+          marker = 'private fun SettingsLandingPage('
+          start = source.find(marker)
+          if start < 0:
+              raise SystemExit('SettingsLandingPage function not found.')
+          end = source.find('\\n@Composable', start + len(marker))
+          if end < 0:
+              end = len(source)
+          block = source[start:end]
+          old = 'contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp)'
+          new = 'contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 112.dp)'
+          if old not in block:
+              raise SystemExit('Expected SettingsLandingPage contentPadding not found; no source changed.')
+          if new in block:
+              print('SettingsLandingPage already has 112.dp bottom scroll padding.')
+          else:
+              block = block.replace(old, new, 1)
+              path.write_text(source[:start] + block + source[end:], encoding='utf-8')
+              print('SettingsLandingPage bottom scroll padding set to 112.dp.')
           PYTHON
 
       - name: Increase glass navigation bar opacity
