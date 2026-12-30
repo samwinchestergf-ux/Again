@@ -124,7 +124,7 @@ jobs:
               print('SettingsLandingPage bottom scroll padding set to 112.dp.')
           PYTHON
 
-      - name: Apply 85 percent frosted glass navigation surface
+      - name: Apply balanced frosted glass navigation in light and dark themes
         shell: bash
         run: |
           python3 - <<'PYTHON'
@@ -134,19 +134,46 @@ jobs:
           if not source.is_file():
               raise SystemExit(f'Navigation source not found: {source}')
           text = source.read_text(encoding='utf-8')
-          # Dark-mode glass only: 0xD9 = 85% alpha / 15% transparency.
-          text, count = re.subn(
-              r'if \(dark\) listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)',
-              'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))',
+          # Apply 85% alpha to both glass surfaces (0xD9 = 85%).
+          text, dark_count = re.subn(
+              r'if \(dark\) listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)\\s*else listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)',
+              'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))\\n                        else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))',
               text, count=1
           )
-          if count == 0 and 'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))' not in text:
-              raise SystemExit('Could not identify the dark navigation glass gradient safely.')
+          if dark_count == 0:
+              dark_expected = 'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))'
+              light_expected = 'else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))'
+              if dark_expected not in text or light_expected not in text:
+                  raise SystemExit('Could not safely identify both navigation glass gradients.')
+          # Keep the selected pill dark in both themes; use dark glyphs/text on the light glass.
+          text = text.replace(
+              '.background(if (active) Color.White.copy(alpha = if (dark) .13f else .20f) else Color.Transparent)',
+              '.background(if (active) Color(0xFF26313A).copy(alpha = if (dark) .42f else .96f) else Color.Transparent)',
+              1
+          )
+          needle = '                    val active = selected == label'
+          if needle not in text:
+              raise SystemExit('Navigation selected-state declaration not found.')
+          text = text.replace(needle, needle + '\\n                    val itemFg = if (dark || active) Color.White else Color(0xFF20252A)', 1)
+          text = text.replace('Icon(navIcon, contentDescription = label, tint = fg, modifier = Modifier.size(iconSize))',
+                              'Icon(navIcon, contentDescription = label, tint = itemFg, modifier = Modifier.size(iconSize))', 1)
+          text = text.replace('Text(label, color = fg, style = MaterialTheme.typography.labelSmall',
+                              'Text(label, color = itemFg, style = MaterialTheme.typography.labelSmall', 1)
+          text = text.replace('.background(if (active) fg else Color.Transparent)',
+                              '.background(if (active) itemFg else Color.Transparent)', 1)
+          # Tone down the inner white sheen so it does not wash out the light-theme controls.
+          text = text.replace('Color.White.copy(alpha = if (dark) .24f else .62f)',
+                              'Color.White.copy(alpha = if (dark) .10f else .28f)', 1)
           source.write_text(text, encoding='utf-8')
           check = source.read_text(encoding='utf-8')
-          if 'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))' not in check:
-              raise SystemExit('85% dark glass opacity verification failed.')
-          print('Verified dark glass surface: charcoal #11161C at 85% opacity / 15% transparency; border, sheen and icons preserved.')
+          required = [
+              'Color(0xD911161C)', 'Color(0xD9F4F5F6)', 'val itemFg = if (dark || active)',
+              'tint = itemFg', 'Text(label, color = itemFg'
+          ]
+          missing = [item for item in required if item not in check]
+          if missing:
+              raise SystemExit('Glass navigation verification failed: ' + ', '.join(missing))
+          print('Verified both themes: charcoal/light frosted glass at 85% opacity; dark-theme white controls; light-theme dark controls; selected pill remains dark with white controls.')
           PYTHON
 
       - name: Configure installable Artemis editions
