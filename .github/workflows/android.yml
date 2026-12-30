@@ -100,56 +100,79 @@ jobs:
           python3 - <<'PYTHON'
           from pathlib import Path
           import re
+          import xml.etree.ElementTree as ET
 
           gradle = Path('app/build.gradle.kts')
-          text = gradle.read_text(encoding='utf-8')
-          if 'create("normal")' not in text:
-              block = '''
-              flavorDimensions += "edition"
-              productFlavors {
-                  create("normal") {
-                      dimension = "edition"
-                      applicationId = "com.artemis.next"
-                      manifestPlaceholders["appLabel"] = "Artemis"
-                  }
-                  create("test") {
-                      dimension = "edition"
-                      applicationId = "com.artemis.next.test"
-                      manifestPlaceholders["appLabel"] = "Artemis Teste"
-                  }
-              }
-              '''
-              # Insert immediately after defaultConfig, independent of formatting.
-          match = re.search(r'(?m)^\s*defaultConfig\s*\{', text)
+          source = gradle.read_text(encoding='utf-8')
+
+          if 'create("normal")' not in source:
+              match = re.search(r'(?m)^\s*defaultConfig\s*\{', source)
               if not match:
                   raise SystemExit("Gradle defaultConfig block not found")
-              depth = 1
-              i = text.find('{', match.start())
-              j = i + 1
-              while j < len(text) and depth:
-                  if text[j] == '{': depth += 1
-                  elif text[j] == '}': depth -= 1
-                  j += 1
-              if depth:
+
+              opening = source.find('{', match.start())
+              depth = 0
+              quote = None
+              escaped = False
+              closing = None
+              for pos in range(opening, len(source)):
+                  ch = source[pos]
+                  if quote:
+                      if escaped:
+                          escaped = False
+                      elif ch == '\\\\':
+                          escaped = True
+                      elif ch == quote:
+                          quote = None
+                      continue
+                  if ch in ('"', "'"):
+                      quote = ch
+                  elif ch == '{':
+                      depth += 1
+                  elif ch == '}':
+                      depth -= 1
+                      if depth == 0:
+                          closing = pos + 1
+                          break
+              if closing is None:
                   raise SystemExit("Gradle defaultConfig braces are unbalanced")
-          text = text[:j] + "\n" + block + text[j:]
-              gradle.write_text(text, encoding='utf-8')
+
+              flavors = '''
+          flavorDimensions += "edition"
+          productFlavors {
+              create("normal") {
+                  dimension = "edition"
+                  applicationId = "com.artemis.next"
+                  manifestPlaceholders["appLabel"] = "Artemis"
+              }
+              create("test") {
+                  dimension = "edition"
+                  applicationId = "com.artemis.next.test"
+                  manifestPlaceholders["appLabel"] = "Artemis Teste"
+              }
+          }
+          '''
+              source = source[:closing] + "\\n" + flavors + source[closing:]
+              gradle.write_text(source, encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
           xml = manifest.read_text(encoding='utf-8')
-          # Repair literal backslash-n sequences accidentally written into XML.
-          xml = xml.replace('\\n', '\n')
+          xml = xml.replace('\\\\n', '\\n')
           xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
           manifest.write_text(xml, encoding='utf-8')
-
-          import xml.etree.ElementTree as ET
           ET.parse(manifest)
-          check = gradle.read_text(encoding='utf-8')
-          for token in ('applicationId = "com.artemis.next"', 'applicationId = "com.artemis.next.test"',
-                        'manifestPlaceholders["appLabel"] = "Artemis"',
-                        'manifestPlaceholders["appLabel"] = "Artemis Teste"'):
-              if token not in check: raise SystemExit("Missing Gradle variant setting: " + token)
-          print("Both variants configured; AndroidManifest.xml parses successfully.")
+
+          configured = gradle.read_text(encoding='utf-8')
+          required = (
+              'applicationId = "com.artemis.next"',
+              'applicationId = "com.artemis.next.test"',
+              'manifestPlaceholders["appLabel"] = "Artemis"',
+              'manifestPlaceholders["appLabel"] = "Artemis Teste"',
+          )
+          missing = [item for item in required if item not in configured]
+          if missing:
+              raise SystemExit("Missing variant settings: " + "; ".join(missing))
+          print("Both APK editions configured and AndroidManifest.xml validated.")
           PYTHON
 
       - name: Fix DVR schedule API visibility
