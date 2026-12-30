@@ -475,6 +475,8 @@ p.write_text(s, encoding="utf-8")
 print("Normalized local/external endpoints before reachability and authentication; preserved the existing two-stage authentication flow.")
 
 
+main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
+m = main.read_text(encoding="utf-8")
 if '        SettingSection("Biblioteca", Icons.Default.VideoLibrary, "Catálogos, metadados e sincronização."),' in m:
 # Add the approved monochrome TMDB metadata settings page to Artemis.
     main = Path("app/src/main/java/com/artemis/next/MainActivity.kt")
