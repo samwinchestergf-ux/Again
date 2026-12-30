@@ -106,38 +106,19 @@ jobs:
           source = gradle.read_text(encoding='utf-8')
 
           if 'create("normal")' not in source:
-              match = re.search(r'(?m)^\s*defaultConfig\s*\{', source)
+              match = re.search(r'(?m)^\\s*defaultConfig\\s*\\{', source)
               if not match:
                   raise SystemExit("Gradle defaultConfig block not found")
 
-              opening = source.find('{', match.start())
-              depth = 0
-              quote = None
-              escaped = False
-              closing = None
-              for pos in range(opening, len(source)):
-                  ch = source[pos]
-                  if quote:
-                      if escaped:
-                          escaped = False
-                      elif ch == '\\\\':
-                          escaped = True
-                      elif ch == quote:
-                          quote = None
-                      continue
-                  if ch in ('"', "'"):
-                      quote = ch
-                  elif ch == '{':
-                      depth += 1
-                  elif ch == '}':
-                      depth -= 1
-                      if depth == 0:
-                          closing = pos + 1
-                          break
-              if closing is None:
-                  raise SystemExit("Gradle defaultConfig braces are unbalanced")
+              # The source uses a four-space indentation for the defaultConfig
+              # closing brace. Match that line directly; nested blocks use
+              # eight spaces, so this avoids parsing Kotlin strings/comments.
+              closing_match = re.search(r'(?m)^    \\}\\s*$', source[match.end():])
+              if not closing_match:
+                  raise SystemExit("Could not locate the defaultConfig closing line")
+              closing = match.end() + closing_match.end()
 
-              flavors = '''
+              flavors = """
           flavorDimensions += "edition"
           productFlavors {
               create("normal") {
@@ -151,7 +132,7 @@ jobs:
                   manifestPlaceholders["appLabel"] = "Artemis Teste"
               }
           }
-          '''
+          """
               source = source[:closing] + "\\n" + flavors + source[closing:]
               gradle.write_text(source, encoding='utf-8')
 
