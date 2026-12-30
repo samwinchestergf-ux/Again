@@ -229,32 +229,6 @@ jobs:
         shell: bash
         run: python3 overrides/apply_server_management_reference.py
 
-      - name: Supply required More navigation arguments
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          p = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
-          s = p.read_text(encoding='utf-8')
-          start = s.find('ArtemisGlassBottomBar(')
-          if start < 0:
-              raise SystemExit('ArtemisGlassBottomBar call not found')
-          pos = s.find('onSelect =', start)
-          if pos < 0:
-              raise SystemExit('onSelect argument not found after ArtemisGlassBottomBar call')
-          call_end = s.find(')', pos)
-          if call_end < 0:
-              raise SystemExit('Could not locate end of bottom navigation call')
-          if 'showMore =' not in s[start:call_end]:
-              line_start = s.rfind('\n', 0, pos) + 1
-              indent = s[line_start:pos]
-              addition = ('showMore = false,\n' + indent +
-                          'onMoreItem = { item -> settingsSection = item; page = "Definições"; showMore = false },\n' +
-                          indent)
-              s = s[:pos] + addition + s[pos:]
-          p.write_text(s, encoding='utf-8')
-          PYTHON
-
       - name: Fix delegated editingServer smart cast
         shell: bash
         run: |
