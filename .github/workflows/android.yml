@@ -107,9 +107,9 @@ jobs:
               'Color(0xF01B2229), Color(0xE9151B21), Color(0xF01B2229)':
                   'Color(0xFA11161C), Color(0xF811161C), Color(0xFA11161C)',
               'if (dark) .24f else .62f':
-                  'if (dark) .10f else .96f',
+                  'if (dark) .96f else .96f',
               'if (dark) .10f else .32f':
-                  'if (dark) .10f else .96f',
+                  'if (dark) .96f else .96f',
               'Color.White.copy(alpha = .11f), Color.Transparent':
                   'Color.White.copy(alpha = .04f), Color.Transparent',
           }
@@ -118,7 +118,7 @@ jobs:
                   raise SystemExit('Expected glass navigation style not found: ' + old)
               text = text.replace(old, new, 1)
           source.write_text(text, encoding='utf-8')
-          print('Glass navigation bar updated: dark background ~97-98% opaque; inner sheen reduced.')
+          print('Glass navigation bar updated: both themes ~96% opaque; inner sheen reduced.')
           PYTHON
 
       - name: Configure installable Artemis editions
