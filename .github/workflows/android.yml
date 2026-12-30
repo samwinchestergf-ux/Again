@@ -94,47 +94,6 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
-      - name: Reserve scroll space below Settings lists
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          import re
-
-          path = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
-          if not path.is_file():
-              raise SystemExit(f'Settings source not found: {path}')
-          source = path.read_text(encoding='utf-8')
-          marker = 'private fun SettingsLandingPage('
-          start = source.find(marker)
-          if start < 0:
-              raise SystemExit('SettingsLandingPage function not found.')
-          end = source.find('\\n@Composable', start + len(marker))
-          if end < 0:
-              end = len(source)
-          block = source[start:end]
-
-          match = re.search(
-              r'contentPadding\\s*=\\s*PaddingValues\\(([^)]*)\\)',
-              block,
-              re.S
-          )
-          if not match:
-              raise SystemExit('SettingsLandingPage contentPadding not found; no source changed.')
-
-          padding = match.group(1)
-          bottom = re.search(r'bottom\\s*=\\s*(\\d+)\\.dp', padding)
-          if bottom and int(bottom.group(1)) >= 112:
-              print(f'SettingsLandingPage already has {bottom.group(1)}dp bottom scroll padding.')
-          elif bottom:
-              updated = padding[:bottom.start(1)] + '112' + padding[bottom.end(1):]
-              block = block[:match.start(1)] + updated + block[match.end(1):]
-              path.write_text(source[:start] + block + source[end:], encoding='utf-8')
-              print('SettingsLandingPage bottom scroll padding raised to 112.dp.')
-          else:
-              raise SystemExit('Could not safely identify bottom padding; no source changed.')
-          PYTHON
-
       - name: Configure installable Artemis editions
         shell: bash
         run: |
