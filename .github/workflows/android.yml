@@ -289,11 +289,7 @@ jobs:
           s = s[:start] + body + s[end:]
 
           # Insert the selector composable once.
-          anchor = '@Composable\nprivate fun ConnectionStatusPage'
           if 'private fun BottomNavigationStyleSetting(' not in s:
-              idx = s.find(anchor)
-              if idx < 0:
-                  raise SystemExit('Could not locate composable insertion point.')
               component = '''@Composable
           private fun BottomNavigationStyleSetting(prefs: android.content.SharedPreferences, fg: Color, muted: Color, surface: Color) {
               var selected by remember { mutableStateOf(prefs.getString("bottom_nav_style", "D") ?: "D") }
@@ -315,7 +311,7 @@ jobs:
           }
 
           '''
-              s = s[:idx] + component + s[idx:]
+              s = s.rstrip() + '\\n\\n' + component
 
           p.write_text(s, encoding='utf-8')
           # Verify all required hooks and variants exist in the source that Gradle will compile.
