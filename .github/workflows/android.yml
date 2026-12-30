@@ -99,17 +99,24 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          import re
           source = Path('app/src/main/java/com/artemis/next/ArtemisDvrService.kt')
           if not source.is_file():
               raise SystemExit(f'Required DVR source not found: {source}')
-          text = source.read_text(encoding='utf-8')
-          pattern = r'(?m)^        fun schedule\\(context: Context, channel: IptvChannel, programme: EpgProgramme, series: Boolean = false\\)'
-          updated, count = re.subn(pattern, '        internal fun schedule(context: Context, channel: IptvChannel, programme: EpgProgramme, series: Boolean = false)', text)
-          if count != 1:
-              raise SystemExit(f'Expected exactly one DVR schedule declaration to fix; found {count}.')
-          source.write_text(updated, encoding='utf-8')
-          print('DVR schedule API visibility fixed: schedule is internal.')
+          lines = source.read_text(encoding='utf-8').splitlines()
+          matches = [i for i, line in enumerate(lines)
+                     if 'fun schedule(' in line
+                     and 'IptvChannel' in line and 'EpgProgramme' in line]
+          if len(matches) != 1:
+              raise SystemExit(f'Expected one DVR schedule declaration; found {len(matches)}.')
+          i = matches[0]
+          if 'public fun schedule(' in lines[i]:
+              lines[i] = lines[i].replace('public fun schedule(', 'internal fun schedule(', 1)
+          elif 'fun schedule(' in lines[i] and not lines[i].lstrip().startswith('internal fun schedule('):
+              lines[i] = lines[i].replace('fun schedule(', 'internal fun schedule(', 1)
+          source.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+          if 'internal fun schedule(' not in lines[i]:
+              raise SystemExit('DVR schedule visibility change was not applied.')
+          print(f'DVR schedule visibility fixed at line {i+1}: internal.')
           PYTHON
 
       - name: Inspect More and Settings navigation source
