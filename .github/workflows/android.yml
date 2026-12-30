@@ -18,6 +18,7 @@ jobs:
           name: Artemis-source-code
           path: |
             Artemis-source-code-cleaned.zip
+            Artemis-source-code-updated.zip
             Artemis_*_SOURCE.zip
             Artemis_*_Source.zip
           if-no-files-found: error
