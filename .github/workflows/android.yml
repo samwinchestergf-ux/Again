@@ -99,46 +99,41 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          import re
           import xml.etree.ElementTree as ET
 
           gradle = Path('app/build.gradle.kts')
           source = gradle.read_text(encoding='utf-8')
-
           if 'create("normal")' not in source:
-              match = re.search(r'(?m)^\s*defaultConfig\s*\{', source)
-              if not match:
-                  raise SystemExit("Gradle defaultConfig block not found")
-
-              # The source uses a four-space indentation for the defaultConfig
-              # closing brace. Match that line directly; nested blocks use
-              # eight spaces, so this avoids parsing Kotlin strings/comments.
-              closing_match = re.search(r'(?m)^    \\}\\s*$', source[match.end():])
-              if not closing_match:
-                  raise SystemExit("Could not locate the defaultConfig closing line")
-              closing = match.end() + closing_match.end()
-
-              flavors = """
-          flavorDimensions += "edition"
-          productFlavors {
-              create("normal") {
-                  dimension = "edition"
-                  applicationId = "com.artemis.next"
-                  manifestPlaceholders["appLabel"] = "Artemis"
-              }
-              create("test") {
-                  dimension = "edition"
-                  applicationId = "com.artemis.next.test"
-                  manifestPlaceholders["appLabel"] = "Artemis Teste"
-              }
-          }
-          """
-              source = source[:closing] + "\\n" + flavors + source[closing:]
-              gradle.write_text(source, encoding='utf-8')
+              lines = source.splitlines()
+              starts = [i for i, line in enumerate(lines) if line.strip() == 'defaultConfig {']
+              if len(starts) != 1:
+                  raise SystemExit(f'Expected one defaultConfig block; found {len(starts)}.')
+              start = starts[0]
+              ends = [i for i in range(start + 1, len(lines)) if lines[i] == '    }']
+              if not ends:
+                  raise SystemExit('Could not locate defaultConfig closing brace.')
+              end = ends[0]
+              flavors = [
+                  '',
+                  '    flavorDimensions += "edition"',
+                  '    productFlavors {',
+                  '        create("normal") {',
+                  '            dimension = "edition"',
+                  '            applicationId = "com.artemis.next"',
+                  '            manifestPlaceholders["appLabel"] = "Artemis"',
+                  '        }',
+                  '        create("test") {',
+                  '            dimension = "edition"',
+                  '            applicationId = "com.artemis.next.test"',
+                  '            manifestPlaceholders["appLabel"] = "Artemis Teste"',
+                  '        }',
+                  '    }',
+              ]
+              lines[end + 1:end + 1] = flavors
+              gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
           manifest = Path('app/src/main/AndroidManifest.xml')
-          xml = manifest.read_text(encoding='utf-8')
-          xml = xml.replace('\\\\n', '\\n')
+          xml = manifest.read_text(encoding='utf-8').replace('\\\\n', '\\n')
           xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
           manifest.write_text(xml, encoding='utf-8')
           ET.parse(manifest)
@@ -152,8 +147,8 @@ jobs:
           )
           missing = [item for item in required if item not in configured]
           if missing:
-              raise SystemExit("Missing variant settings: " + "; ".join(missing))
-          print("Both APK editions configured and AndroidManifest.xml validated.")
+              raise SystemExit('Missing variant settings: ' + '; '.join(missing))
+          print('Both Artemis APK editions configured; manifest XML is valid.')
           PYTHON
 
       - name: Fix DVR schedule API visibility
