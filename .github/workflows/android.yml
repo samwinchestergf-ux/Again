@@ -137,12 +137,12 @@ jobs:
           # Apply 85% alpha to both glass surfaces (0xD9 = 85%).
           text, dark_count = re.subn(
               r'if \(dark\) listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)\s*else listOf\(Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\), Color\(0x[0-9A-Fa-f]{8}\)\)',
-              'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))\n                        else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))',
+              'if (dark) listOf(Color(0xF211161C), Color(0xF211161C), Color(0xF211161C))\n                        else listOf(Color(0xF2F4F5F6), Color(0xF2ECEFF1), Color(0xF2F4F5F6))',
               text, count=1
           )
           if dark_count == 0:
-              dark_expected = 'if (dark) listOf(Color(0xD911161C), Color(0xD911161C), Color(0xD911161C))'
-              light_expected = 'else listOf(Color(0xD9F4F5F6), Color(0xD9ECEFF1), Color(0xD9F4F5F6))'
+              dark_expected = 'if (dark) listOf(Color(0xF211161C), Color(0xF211161C), Color(0xF211161C))'
+              light_expected = 'else listOf(Color(0xF2F4F5F6), Color(0xF2ECEFF1), Color(0xF2F4F5F6))'
               if dark_expected not in text or light_expected not in text:
                   raise SystemExit('Could not safely identify both navigation glass gradients.')
           # Keep the selected pill dark in both themes; use dark glyphs/text on the light glass.
@@ -167,13 +167,13 @@ jobs:
           source.write_text(text, encoding='utf-8')
           check = source.read_text(encoding='utf-8')
           required = [
-              'Color(0xD911161C)', 'Color(0xD9F4F5F6)', 'val itemFg = if (dark || active)',
+              'Color(0xF211161C)', 'Color(0xF2F4F5F6)', 'val itemFg = if (dark || active)',
               'tint = itemFg', 'Text(label, color = itemFg'
           ]
           missing = [item for item in required if item not in check]
           if missing:
               raise SystemExit('Glass navigation verification failed: ' + ', '.join(missing))
-          print('Verified both themes: charcoal/light frosted glass at 85% opacity; dark-theme white controls; light-theme dark controls; selected pill remains dark with white controls.')
+          print('Verified both themes: charcoal/light frosted glass with high-opacity frosted glass; dark-theme white controls; light-theme dark controls; selected pill remains dark with white controls.')
           PYTHON
 
       - name: Configure installable Artemis editions
