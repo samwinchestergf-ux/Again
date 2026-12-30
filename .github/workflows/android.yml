@@ -141,26 +141,6 @@ jobs:
           print('Password visibility icon imports verified.')
           PYTHON
 
-      - name: Repair malformed IPTV settings line in Kotlin source
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          source = Path('app/src/main/java/com/artemis/next/MainActivity.kt')
-          text = source.read_text(encoding='utf-8')
-          malformed = 'readIptvSources(context).size\\n        val options:'
-          corrected = 'readIptvSources(context).size\n        val options:'
-          count = text.count(malformed)
-          if count == 1:
-              text = text.replace(malformed, corrected, 1)
-              source.write_text(text, encoding='utf-8')
-              print('Repaired the escaped newline before the Settings options declaration.')
-          elif count == 0 and 'readIptvSources(context).size\n        val options:' in text:
-              print('Settings options declaration is already correctly separated.')
-          else:
-              raise SystemExit(f'Expected one malformed IPTV settings separator; found {count}.')
-          PYTHON
-
       - name: Configure installable Artemis editions
         shell: bash
         run: |
