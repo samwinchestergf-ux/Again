@@ -113,7 +113,7 @@ jobs:
               # The source uses a four-space indentation for the defaultConfig
               # closing brace. Match that line directly; nested blocks use
               # eight spaces, so this avoids parsing Kotlin strings/comments.
-              closing_match = re.search(r'(?m)^    \}\s*
+              closing_match = re.search(r'(?m)^    \\}\\s*$', source[match.end():])
               if not closing_match:
                   raise SystemExit("Could not locate the defaultConfig closing line")
               closing = match.end() + closing_match.end()
