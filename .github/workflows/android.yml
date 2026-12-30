@@ -94,6 +94,55 @@ jobs:
           print('Artemis source structure verified.')
           PYTHON
 
+      - name: Configure installable Artemis editions
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          gradle = Path('app/build.gradle.kts')
+          text = gradle.read_text(encoding='utf-8')
+          marker = '    }\\n\\n    buildFeatures'
+          flavors = '''    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("normal") {
+            dimension = "edition"
+            applicationId = "com.artemis.next"
+            manifestPlaceholders["appLabel"] = "Artemis"
+        }
+        create("test") {
+            dimension = "edition"
+            applicationId = "com.artemis.next.test"
+            manifestPlaceholders["appLabel"] = "Artemis Teste"
+        }
+    }
+
+    buildFeatures'''
+          if 'create("normal")' not in text:
+              if marker not in text:
+                  raise SystemExit('Could not locate defaultConfig/buildFeatures boundary in app/build.gradle.kts')
+              text = text.replace(marker, flavors, 1)
+              gradle.write_text(text, encoding='utf-8')
+          manifest = Path('app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text(encoding='utf-8')
+          if 'android:label="Artemis"' in xml:
+              xml = xml.replace('android:label="Artemis"', 'android:label="${appLabel}"', 1)
+              manifest.write_text(xml, encoding='utf-8')
+          if 'android:label="${appLabel}"' not in xml:
+              raise SystemExit('Could not configure per-edition application label in AndroidManifest.xml')
+          required = {
+              'normal package ID': 'applicationId = "com.artemis.next"',
+              'test package ID': 'applicationId = "com.artemis.next.test"',
+              'normal label': 'manifestPlaceholders["appLabel"] = "Artemis"',
+              'test label': 'manifestPlaceholders["appLabel"] = "Artemis Teste"',
+          }
+          for label, token in required.items():
+              if token not in gradle.read_text(encoding='utf-8'):
+                  raise SystemExit('Missing edition configuration: ' + label)
+          print('Normal and Test editions configured with separate package IDs and labels.')
+          PYTHON
+
       - name: Fix DVR schedule API visibility
         shell: bash
         run: |
@@ -272,26 +321,37 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleDebug --stacktrace
+          ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx3g -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8' clean assembleNormalDebug assembleTestDebug --stacktrace
 
       - name: Verify APK output
         shell: bash
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          root = Path('app/build/outputs/apk/debug')
-          apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
-          if not apks:
-              raise SystemExit('No non-empty debug APK found in app/build/outputs/apk/debug/.')
-          for apk in apks:
-              print(f'Verified APK: {apk} ({apk.stat().st_size} bytes)')
+          outputs = {
+              'Artemis normal': Path('app/build/outputs/apk/normal/debug'),
+              'Artemis test': Path('app/build/outputs/apk/test/debug'),
+          }
+          for label, root in outputs.items():
+              apks = [p for p in root.glob('*.apk') if p.is_file() and p.stat().st_size > 0]
+              if len(apks) != 1:
+                  raise SystemExit(f'Expected exactly one non-empty APK for {label} in {root}; found {len(apks)}.')
+              print(f'Verified {label}: {apks[0]} ({apks[0].stat().st_size} bytes)')
           PYTHON
 
-      - name: Upload ARM64 APK
+      - name: Upload Artemis normal APK
         uses: actions/upload-artifact@v4
         with:
-          name: Artemis-debug-arm64
-          path: app/build/outputs/apk/debug/*.apk
+          name: Artemis-normal-arm64
+          path: app/build/outputs/apk/normal/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Artemis Teste APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artemis-teste-arm64
+          path: app/build/outputs/apk/test/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
