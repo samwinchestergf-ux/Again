@@ -356,19 +356,17 @@ jobs:
           NORMAL_KEYSTORE_B64: ${{ secrets.ARTEMIS_NORMAL_KEYSTORE_B64 }}
           NORMAL_STORE_PASSWORD: ${{ secrets.ARTEMIS_NORMAL_STORE_PASSWORD }}
           NORMAL_KEY_ALIAS: ${{ secrets.ARTEMIS_NORMAL_KEY_ALIAS }}
-          NORMAL_KEY_PASSWORD: ${{ secrets.ARTEMIS_NORMAL_KEY_PASSWORD }}
           TEST_KEYSTORE_B64: ${{ secrets.ARTEMIS_TEST_KEYSTORE_B64 }}
           TEST_STORE_PASSWORD: ${{ secrets.ARTEMIS_TEST_STORE_PASSWORD }}
           TEST_KEY_ALIAS: ${{ secrets.ARTEMIS_TEST_KEY_ALIAS }}
-          TEST_KEY_PASSWORD: ${{ secrets.ARTEMIS_TEST_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           python3 - <<'PYTHON'
           import os, base64
           from pathlib import Path
           required = [
-              'NORMAL_KEYSTORE_B64','NORMAL_STORE_PASSWORD','NORMAL_KEY_ALIAS','NORMAL_KEY_PASSWORD',
-              'TEST_KEYSTORE_B64','TEST_STORE_PASSWORD','TEST_KEY_ALIAS','TEST_KEY_PASSWORD'
+              'NORMAL_KEYSTORE_B64','NORMAL_STORE_PASSWORD','NORMAL_KEY_ALIAS',
+              'TEST_KEYSTORE_B64','TEST_STORE_PASSWORD','TEST_KEY_ALIAS'
           ]
           missing = [name for name in required if not os.environ.get(name)]
           if missing:
@@ -391,17 +389,17 @@ jobs:
           APKSIGNER="$BUILD_TOOLS/apksigner"
           test -x "$APKSIGNER" || { echo "apksigner not found"; exit 1; }
           sign_one() {
-            local apk="$1" ks="$2" alias="$3" storepass="$4" keypass="$5"
+            local apk="$1" ks="$2" alias="$3" storepass="$4"
             local signed="${apk%.apk}-permanent.apk"
-            "$APKSIGNER" sign --ks "$ks" --ks-key-alias "$alias" --ks-pass "pass:$storepass" --key-pass "pass:$keypass" --out "$signed" "$apk"
+            "$APKSIGNER" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass "pass:$storepass" --key-pass "pass:$storepass" --out "$signed" "$apk"
             "$APKSIGNER" verify --verbose "$signed"
             mv "$signed" "$apk"
           }
           NORMAL_APK="$(find app/build/outputs/apk/normal/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
           TEST_APK="$(find app/build/outputs/apk/beta/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$NORMAL_APK" && test -n "$TEST_APK"
-          sign_one "$NORMAL_APK" "$RUNNER_TEMP/artemis-signing/normal.p12" "$NORMAL_KEY_ALIAS" "$NORMAL_STORE_PASSWORD" "$NORMAL_KEY_PASSWORD"
-          sign_one "$TEST_APK" "$RUNNER_TEMP/artemis-signing/test.p12" "$TEST_KEY_ALIAS" "$TEST_STORE_PASSWORD" "$TEST_KEY_PASSWORD"
+          sign_one "$NORMAL_APK" "$RUNNER_TEMP/artemis-signing/normal.p12" "$NORMAL_KEY_ALIAS" "$NORMAL_STORE_PASSWORD"
+          sign_one "$TEST_APK" "$RUNNER_TEMP/artemis-signing/test.p12" "$TEST_KEY_ALIAS" "$TEST_STORE_PASSWORD"
           echo "Both APKs have been signed and verified with their edition-specific permanent keystores."
       - name: Verify APK output
         shell: bash
